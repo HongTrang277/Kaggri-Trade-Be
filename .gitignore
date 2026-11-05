@@ -10,4 +10,4 @@ src/generated/prisma/
 .vscode/
 .agents/
 skills-lock.json
-storage/private/
+storage/

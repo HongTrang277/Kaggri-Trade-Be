@@ -2,6 +2,7 @@ import {
   CallHandler,
   ExecutionContext,
   Injectable,
+  StreamableFile,
   type NestInterceptor,
 } from '@nestjs/common';
 import type { Observable } from 'rxjs';
@@ -18,10 +19,14 @@ export class ResponseInterceptor<T> implements NestInterceptor<T, SuccessEnvelop
   intercept(context: ExecutionContext, next: CallHandler<T>): Observable<SuccessEnvelope<T>> {
     const request = context.switchToHttp().getRequest<RequestWithId>();
     return next.handle().pipe(
-      map((data) => ({
-        data,
-        meta: { requestId: request.requestId },
-      })),
+      map((data) =>
+        data instanceof StreamableFile
+          ? (data as unknown as SuccessEnvelope<T>)
+          : {
+              data,
+              meta: { requestId: request.requestId },
+            },
+      ),
     );
   }
 }
