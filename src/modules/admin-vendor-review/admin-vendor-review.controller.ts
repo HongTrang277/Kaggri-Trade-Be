@@ -8,17 +8,19 @@ import { AdminVendorReviewService } from './admin-vendor-review.service.js';
 import { ApplicationDecisionDto } from './dto/application-decision.dto.js';
 import { ReviewQueryDto } from './dto/review-query.dto.js';
 
-@ApiTags('admin vendor applications')
+@ApiTags('Quản trị - Xét duyệt nhà cung cấp')
 @ApiBearerAuth()
 @Roles(UserRole.ADMIN)
 @Controller('admin/vendor-applications')
 export class AdminVendorReviewController {
   constructor(private readonly service: AdminVendorReviewService) {}
-  @Get() @ApiOperation({ summary: 'List and filter Vendor applications' })
+  @Get() @ApiOperation({ summary: 'Liệt kê, tìm kiếm và lọc hồ sơ nhà cung cấp' })
   list(@Query() query: ReviewQueryDto) { return this.service.list(query); }
-  @Get(':applicationId') detail(@Param('applicationId') id: string) { return this.service.detail(id); }
+  @Get(':applicationId') @ApiOperation({ summary: 'Xem chi tiết hồ sơ nhà cung cấp' })
+  detail(@Param('applicationId') id: string) { return this.service.detail(id); }
   @Get(':applicationId/documents/:documentId/download')
+  @ApiOperation({ summary: 'Tải tài liệu xác minh để xét duyệt' })
   async download(@Param('applicationId') appId: string, @Param('documentId') documentId: string) { const file = await this.service.downloadDocument(appId, documentId); return new StreamableFile(file.data, { type: file.mimeType, disposition: `attachment; filename="${file.fileName.replace(/["\r\n]/g, '_')}"` }); }
-  @Post(':applicationId/decision') @ApiOperation({ summary: 'Approve, reject, or request more information using an atomic transition' })
+  @Post(':applicationId/decision') @ApiOperation({ summary: 'Phê duyệt, từ chối hoặc yêu cầu nhà cung cấp bổ sung thông tin' })
   decide(@CurrentUser() admin: AuthenticatedUser, @Param('applicationId') id: string, @Body() dto: ApplicationDecisionDto) { return this.service.decide(id, admin.id, dto); }
 }
