@@ -1,0 +1,61 @@
+import 'reflect-metadata';
+import { HttpStatus, ValidationPipe } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { NestFactory } from '@nestjs/core';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import type { ValidationError } from 'class-validator';
+import { AppModule } from './app.module.js';
+import { AppException } from './common/errors/app.exception.js';
+import { ErrorCode } from './common/errors/error-code.js';
+
+const validationDetails = (errors: ValidationError[]): Record<string, string[]> => {
+  const details: Record<string, string[]> = {};
+  const walk = (items: ValidationError[], prefix = ''): void => {
+    for (const item of items) {
+      const field = prefix ? `${prefix}.${item.property}` : item.property;
+      if (item.constraints) details[field] = Object.values(item.constraints);
+      if (item.children?.length) walk(item.children, field);
+    }
+  };
+  walk(errors);
+  return details;
+};
+
+async function bootstrap(): Promise<void> {
+  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  app.setGlobalPrefix('api/v1');
+  app.enableCors({
+    origin: ['http://localhost:4200', 'http://127.0.0.1:4200'],
+    credentials: true,
+  });
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+      stopAtFirstError: false,
+      exceptionFactory: (errors) =>
+        new AppException(
+          ErrorCode.VALIDATION_ERROR,
+          'Invalid request',
+          HttpStatus.BAD_REQUEST,
+          validationDetails(errors),
+        ),
+    }),
+  );
+
+  const swaggerConfig = new DocumentBuilder()
+    .setTitle('Kaggri Trade API')
+    .setDescription('Authentication and user-management API')
+    .setVersion('1.0')
+    .addBearerAuth()
+    .build();
+  SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, swaggerConfig));
+
+  app.enableShutdownHooks();
+  const config = app.get(ConfigService);
+  const port = Number(config.getOrThrow<string>('PORT'));
+  await app.listen(port);
+}
+
+void bootstrap();

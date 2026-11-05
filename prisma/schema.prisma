@@ -1,0 +1,94 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  BUYER
+  VENDOR
+  ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  ONBOARDING_REQUIRED
+  PENDING_REVIEW
+  SUSPENDED
+}
+
+enum BuyerType {
+  INDIVIDUAL
+  BUSINESS
+}
+
+enum VendorApprovalStatus {
+  NOT_SUBMITTED
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+model User {
+  id              String           @id @default(uuid()) @db.Uuid
+  email           String           @unique @db.VarChar(320)
+  passwordHash    String           @db.Text
+  fullName        String           @db.VarChar(150)
+  phone           String?          @db.VarChar(32)
+  role            UserRole
+  accountStatus   AccountStatus
+  createdAt       DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @db.Timestamptz(3)
+  buyerProfile    BuyerProfile?
+  vendorProfile   VendorProfile?
+  refreshSessions RefreshSession[]
+
+  @@index([role, accountStatus])
+  @@map("users")
+}
+
+model BuyerProfile {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @unique @db.Uuid
+  buyerType   BuyerType
+  companyName String?   @db.VarChar(200)
+  taxCode     String?   @db.VarChar(64)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([buyerType])
+  @@map("buyer_profiles")
+}
+
+model VendorProfile {
+  id             String               @id @default(uuid()) @db.Uuid
+  userId         String               @unique @db.Uuid
+  displayName    String?              @db.VarChar(200)
+  approvalStatus VendorApprovalStatus @default(NOT_SUBMITTED)
+  createdAt      DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime             @updatedAt @db.Timestamptz(3)
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([approvalStatus])
+  @@map("vendor_profiles")
+}
+
+model RefreshSession {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @db.Char(64)
+  expiresAt DateTime  @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@map("refresh_sessions")
+}
