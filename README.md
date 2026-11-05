@@ -1,6 +1,6 @@
 # Kaggri Trade Backend
 
-Independent NestJS backend for Kaggri Trade. Module 1 implements PostgreSQL-backed authentication, refresh-session rotation, RBAC foundations, and self-service user profiles.
+Independent NestJS backend for Kaggri Trade. Module 1 implements authentication and user profiles. Module 2 adds Vendor onboarding, Admin review, Kaggri Sign electronic agreements, and selling eligibility.
 
 ## Requirements
 
@@ -40,6 +40,12 @@ Docker is not required.
 
 The API is available at `http://localhost:3000/api/v1`; Swagger is at `http://localhost:3000/api/docs`.
 
+Private onboarding documents, signature images, agreement snapshots, and finalized PDFs are
+stored below `PRIVATE_STORAGE_DIR` (default `storage/private`). This directory is never served
+as static content and is excluded from Git. Local disk storage is intended for development;
+production deployment should replace the injectable storage implementation with durable private
+object storage.
+
 ## Development Admin seed
 
 Set `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `ADMIN_FULL_NAME` in `.env`, then run:
@@ -77,6 +83,29 @@ npm run db:seed
 - `GET /api/v1/users/me` — user and Buyer/Vendor profile
 - `PATCH /api/v1/users/me` — update allowed self-service fields
 - `GET /api/v1/health` — process health
+
+### Vendor onboarding and agreements
+
+- `GET|PATCH /api/v1/vendor/onboarding`
+- `POST|GET /api/v1/vendor/onboarding/documents`
+- `GET|DELETE /api/v1/vendor/onboarding/documents/:documentId[/download]`
+- `POST /api/v1/vendor/onboarding/submit`
+- `GET /api/v1/vendor/onboarding/history`
+- `GET /api/v1/admin/vendor-applications`
+- `GET /api/v1/admin/vendor-applications/:applicationId`
+- `POST /api/v1/admin/vendor-applications/:applicationId/decision`
+- `GET /api/v1/vendor/agreements`
+- `GET /api/v1/vendor/agreements/:agreementId[/document|/audit-trail]`
+- `POST /api/v1/vendor/agreements/:agreementId/signing-sessions`
+- `POST /api/v1/vendor/signing-sessions/:sessionId/complete`
+- `GET /api/v1/admin/vendor-agreements/:agreementId[/document]`
+- `POST /api/v1/admin/vendor-agreements/:agreementId/signing-sessions`
+- `POST /api/v1/admin/signing-sessions/:sessionId/complete`
+- `GET /api/v1/vendor/selling-eligibility`
+
+Kaggri Sign uses explicit consent, one-time signing intents, immutable document hashes, image
+signatures, and an append-only application audit trail. It is not a PKI or certificate-backed
+digital-signature service, and the included agreement text requires business/legal approval.
 
 The access token is stateless and remains usable until its short expiry after logout. Every protected request reloads the User, so suspending an account immediately blocks its existing access tokens.
 

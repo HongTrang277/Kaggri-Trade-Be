@@ -34,6 +34,78 @@ enum VendorApprovalStatus {
   SUSPENDED
 }
 
+enum VendorBusinessType {
+  INDIVIDUAL_PRODUCER
+  HOUSEHOLD_BUSINESS
+  COOPERATIVE
+  ENTERPRISE
+}
+
+enum VendorApplicationStatus {
+  DRAFT
+  PENDING_REVIEW
+  NEEDS_INFORMATION
+  APPROVED
+  REJECTED
+}
+
+enum VendorDocumentType {
+  BUSINESS_REGISTRATION
+  TAX_REGISTRATION
+  REPRESENTATIVE_ID
+  FARM_OR_PRODUCER_EVIDENCE
+  PRODUCT_CERTIFICATION
+  OTHER
+}
+
+enum DocumentVerificationStatus {
+  UPLOADED
+  ACCEPTED
+  REJECTED
+}
+
+enum ApplicationDecision {
+  APPROVE
+  REQUEST_INFORMATION
+  REJECT
+}
+
+enum AgreementDocumentType {
+  VENDOR_COOPERATION_AGREEMENT
+}
+
+enum AgreementTemplateStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum VendorAgreementStatus {
+  PENDING_PLATFORM_SIGNATURE
+  PENDING_VENDOR_SIGNATURE
+  SIGNED
+  EXPIRED
+  CANCELLED
+}
+
+enum AgreementSignerRole {
+  PLATFORM
+  VENDOR
+}
+
+enum SignatureMethod {
+  DRAWN
+  UPLOADED
+}
+
+enum AgreementAuditAction {
+  AGREEMENT_CREATED
+  SIGNING_SESSION_CREATED
+  PLATFORM_SIGNED
+  VENDOR_SIGNED
+  AGREEMENT_FINALIZED
+  AGREEMENT_CANCELLED
+}
+
 model User {
   id              String           @id @default(uuid()) @db.Uuid
   email           String           @unique @db.VarChar(320)
@@ -47,6 +119,10 @@ model User {
   buyerProfile    BuyerProfile?
   vendorProfile   VendorProfile?
   refreshSessions RefreshSession[]
+  applicationReviews VendorApplicationReview[] @relation("ApplicationReviewer")
+  signingSessions    AgreementSigningSession[]
+  agreementSignatures AgreementSignature[]
+  agreementAuditEvents AgreementAuditEvent[] @relation("AgreementAuditActor")
 
   @@index([role, accountStatus])
   @@map("users")
@@ -74,9 +150,186 @@ model VendorProfile {
   createdAt      DateTime             @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime             @updatedAt @db.Timestamptz(3)
   user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  applications   VendorApplication[]
+  agreements     VendorAgreement[]
 
   @@index([approvalStatus])
   @@map("vendor_profiles")
+}
+
+model VendorApplication {
+  id                     String                  @id @default(uuid()) @db.Uuid
+  vendorId               String                  @db.Uuid
+  businessType           VendorBusinessType?
+  legalName              String?                 @db.VarChar(200)
+  displayName            String?                 @db.VarChar(200)
+  contactPhone           String?                 @db.VarChar(32)
+  businessAddress        String?                 @db.VarChar(500)
+  province               String?                 @db.VarChar(100)
+  district               String?                 @db.VarChar(100)
+  representativeName     String?                 @db.VarChar(150)
+  representativePosition String?                 @db.VarChar(150)
+  registrationNumber     String?                 @db.VarChar(100)
+  taxCode                String?                 @db.VarChar(64)
+  businessDescription    String?                 @db.Text
+  status                 VendorApplicationStatus @default(DRAFT)
+  submittedAt            DateTime?               @db.Timestamptz(3)
+  approvedAt             DateTime?               @db.Timestamptz(3)
+  rejectedAt             DateTime?               @db.Timestamptz(3)
+  createdAt              DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime                @updatedAt @db.Timestamptz(3)
+  vendor                 VendorProfile           @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  documents              VendorDocument[]
+  reviews                VendorApplicationReview[]
+  agreement              VendorAgreement?
+
+  @@index([vendorId, status])
+  @@index([status, submittedAt])
+  @@map("vendor_applications")
+}
+
+model VendorDocument {
+  id                 String                     @id @default(uuid()) @db.Uuid
+  applicationId      String                     @db.Uuid
+  documentType       VendorDocumentType
+  originalFileName   String                     @db.VarChar(255)
+  storageKey         String                     @unique @db.VarChar(500)
+  mimeType           String                     @db.VarChar(100)
+  sizeBytes          Int
+  sha256Hash         String                     @db.Char(64)
+  verificationStatus DocumentVerificationStatus @default(UPLOADED)
+  issuedAt           DateTime?                  @db.Date
+  expiresAt          DateTime?                  @db.Date
+  uploadedAt         DateTime                   @default(now()) @db.Timestamptz(3)
+  application        VendorApplication          @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+
+  @@index([applicationId, documentType])
+  @@map("vendor_documents")
+}
+
+model VendorApplicationReview {
+  id             String                  @id @default(uuid()) @db.Uuid
+  applicationId  String                  @db.Uuid
+  adminUserId    String                  @db.Uuid
+  decision       ApplicationDecision
+  previousStatus VendorApplicationStatus
+  newStatus      VendorApplicationStatus
+  reason         String?                 @db.Text
+  requestedDocumentTypes VendorDocumentType[]
+  createdAt      DateTime                @default(now()) @db.Timestamptz(3)
+  application    VendorApplication       @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  adminUser      User                    @relation("ApplicationReviewer", fields: [adminUserId], references: [id], onDelete: Restrict)
+
+  @@index([applicationId, createdAt])
+  @@index([adminUserId])
+  @@map("vendor_application_reviews")
+}
+
+model AgreementTemplate {
+  id              String                  @id @default(uuid()) @db.Uuid
+  documentType    AgreementDocumentType
+  version         String                  @db.VarChar(50)
+  templateFileKey String                  @db.VarChar(500)
+  templateHash    String                  @db.Char(64)
+  status          AgreementTemplateStatus @default(ACTIVE)
+  createdAt       DateTime                @default(now()) @db.Timestamptz(3)
+  agreements      VendorAgreement[]
+
+  @@unique([documentType, version])
+  @@index([documentType, status])
+  @@map("agreement_templates")
+}
+
+model VendorAgreement {
+  id              String                @id @default(uuid()) @db.Uuid
+  vendorId        String                @db.Uuid
+  applicationId   String                @unique @db.Uuid
+  templateId      String                @db.Uuid
+  status          VendorAgreementStatus @default(PENDING_PLATFORM_SIGNATURE)
+  agreementNumber String                @unique @db.VarChar(50)
+  snapshotFileKey String                @unique @db.VarChar(500)
+  snapshotHash    String                @db.Char(64)
+  finalFileKey    String?               @unique @db.VarChar(500)
+  finalFileHash   String?               @db.Char(64)
+  effectiveFrom   DateTime?             @db.Timestamptz(3)
+  effectiveUntil  DateTime?             @db.Timestamptz(3)
+  supersededById  String?               @unique @db.Uuid
+  finalizedAt     DateTime?             @db.Timestamptz(3)
+  createdAt       DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime              @updatedAt @db.Timestamptz(3)
+  vendor          VendorProfile         @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  application     VendorApplication     @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  template        AgreementTemplate     @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  supersededBy    VendorAgreement?      @relation("AgreementSupersession", fields: [supersededById], references: [id], onDelete: SetNull)
+  supersedes      VendorAgreement?      @relation("AgreementSupersession")
+  signingSessions AgreementSigningSession[]
+  signatures      AgreementSignature[]
+  auditEvents     AgreementAuditEvent[]
+
+  @@index([vendorId, status])
+  @@index([status, effectiveFrom, effectiveUntil])
+  @@map("vendor_agreements")
+}
+
+model AgreementSigningSession {
+  id                   String              @id @default(uuid()) @db.Uuid
+  agreementId          String              @db.Uuid
+  signerUserId         String              @db.Uuid
+  signerRole           AgreementSignerRole
+  expectedDocumentHash String              @db.Char(64)
+  expiresAt            DateTime            @db.Timestamptz(3)
+  completedAt          DateTime?           @db.Timestamptz(3)
+  revokedAt            DateTime?           @db.Timestamptz(3)
+  createdAt            DateTime            @default(now()) @db.Timestamptz(3)
+  agreement            VendorAgreement     @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+  signerUser           User                @relation(fields: [signerUserId], references: [id], onDelete: Restrict)
+  signature            AgreementSignature?
+  auditEvents          AgreementAuditEvent[]
+
+  @@index([agreementId, signerRole, completedAt])
+  @@index([signerUserId, expiresAt])
+  @@map("agreement_signing_sessions")
+}
+
+model AgreementSignature {
+  id                String              @id @default(uuid()) @db.Uuid
+  agreementId       String              @db.Uuid
+  signingSessionId  String              @unique @db.Uuid
+  signerUserId      String              @db.Uuid
+  signerRole        AgreementSignerRole
+  method            SignatureMethod
+  signatureAssetKey String              @unique @db.VarChar(500)
+  signedAt          DateTime            @default(now()) @db.Timestamptz(3)
+  agreement         VendorAgreement     @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+  signingSession    AgreementSigningSession @relation(fields: [signingSessionId], references: [id], onDelete: Restrict)
+  signerUser        User                @relation(fields: [signerUserId], references: [id], onDelete: Restrict)
+
+  @@unique([agreementId, signerRole])
+  @@index([signerUserId])
+  @@map("agreement_signatures")
+}
+
+model AgreementAuditEvent {
+  id               String               @id @default(uuid()) @db.Uuid
+  agreementId      String               @db.Uuid
+  signingSessionId String?              @db.Uuid
+  actorUserId      String               @db.Uuid
+  action           AgreementAuditAction
+  documentHash     String               @db.Char(64)
+  agreementVersion String               @db.VarChar(50)
+  ipAddress        String?              @db.VarChar(64)
+  userAgent        String?              @db.VarChar(500)
+  requestId        String?              @db.VarChar(128)
+  signatureAssetKey String?             @db.VarChar(500)
+  metadata         Json?
+  createdAt        DateTime             @default(now()) @db.Timestamptz(3)
+  agreement        VendorAgreement      @relation(fields: [agreementId], references: [id], onDelete: Restrict)
+  signingSession   AgreementSigningSession? @relation(fields: [signingSessionId], references: [id], onDelete: Restrict)
+  actorUser        User                 @relation("AgreementAuditActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([agreementId, createdAt])
+  @@index([actorUserId])
+  @@map("agreement_audit_events")
 }
 
 model RefreshSession {

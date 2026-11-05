@@ -38,5 +38,12 @@ export function validateEnvironment(environment: Environment): Environment {
     JWT_ACCESS_TTL_SECONDS: String(positiveInteger(environment, 'JWT_ACCESS_TTL_SECONDS', 900)),
     JWT_REFRESH_TTL_SECONDS: String(positiveInteger(environment, 'JWT_REFRESH_TTL_SECONDS', 604800)),
     PORT: String(positiveInteger(environment, 'PORT', 3000)),
+    PRIVATE_STORAGE_DIR: environment.PRIVATE_STORAGE_DIR ?? 'storage/private',
+    AGREEMENT_TEMPLATE_VERSION: environment.AGREEMENT_TEMPLATE_VERSION ?? '1.0',
+    SIGNING_SESSION_TTL_MINUTES: String(
+      positiveInteger(environment, 'SIGNING_SESSION_TTL_MINUTES', 15),
+    ),
+    MAX_DOCUMENT_UPLOAD_MB: String(positiveInteger(environment, 'MAX_DOCUMENT_UPLOAD_MB', 10)),
+    MAX_SIGNATURE_UPLOAD_MB: String(positiveInteger(environment, 'MAX_SIGNATURE_UPLOAD_MB', 2)),
   };
 }

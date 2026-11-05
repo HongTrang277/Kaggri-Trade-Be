@@ -45,9 +45,9 @@ async function bootstrap(): Promise<void> {
   );
 
   const swaggerConfig = new DocumentBuilder()
-    .setTitle('Kaggri Trade API')
-    .setDescription('Authentication and user-management API')
-    .setVersion('1.0')
+    .setTitle('API Kaggri Trade')
+    .setDescription('API xác thực, quản lý người dùng, tiếp nhận nhà cung cấp và ký thỏa thuận điện tử Kaggri Sign')
+    .setVersion('2.0')
     .addBearerAuth()
     .build();
   SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, swaggerConfig));
