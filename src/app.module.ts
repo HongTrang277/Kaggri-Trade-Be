@@ -12,6 +12,10 @@ import { validateEnvironment } from './config/environment.js';
 import { PrismaModule } from './database/prisma.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { UsersModule } from './modules/users/users.module.js';
+import { VendorOnboardingModule } from './modules/vendor-onboarding/vendor-onboarding.module.js';
+import { AgreementModule } from './modules/agreements/agreement.module.js';
+import { AdminVendorReviewModule } from './modules/admin-vendor-review/admin-vendor-review.module.js';
+import { VendorEligibilityModule } from './modules/vendor-eligibility/vendor-eligibility.module.js';
 
 @Module({
   imports: [
@@ -20,6 +24,10 @@ import { UsersModule } from './modules/users/users.module.js';
     PrismaModule,
     AuthModule,
     UsersModule,
+    VendorOnboardingModule,
+    AgreementModule,
+    AdminVendorReviewModule,
+    VendorEligibilityModule,
   ],
   controllers: [AppController],
   providers: [
