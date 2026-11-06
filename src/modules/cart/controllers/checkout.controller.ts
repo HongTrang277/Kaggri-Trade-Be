@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator.js';
 import { Roles } from '../../../common/decorators/roles.decorator.js';
@@ -6,8 +6,12 @@ import { ApiDataResponse } from '../../../common/swagger/api-response.decorators
 import { UserRole } from '../../../generated/prisma/enums.js';
 import type { AuthenticatedUser } from '../../auth/auth.types.js';
 import { CartApiErrors } from '../cart.decorator.js';
-import { CheckoutPreviewDto } from '../dto/checkout.dto.js';
-import { CheckoutPreviewResponseDto, CheckoutQuoteResponseDto } from '../dto/checkout-response.dto.js';
+import { CheckoutPreviewDto, ListQuotesQueryDto } from '../dto/checkout.dto.js';
+import {
+  CheckoutPreviewResponseDto,
+  CheckoutQuotePaginationResponseDto,
+  CheckoutQuoteResponseDto,
+} from '../dto/checkout-response.dto.js';
 import { CheckoutService } from '../services/checkout.service.js';
 
 @ApiTags('Thanh toán & Báo giá')
@@ -27,6 +31,16 @@ export class CheckoutController {
   @ApiDataResponse(CheckoutPreviewResponseDto, 201, 'Báo giá đã được tạo thành công')
   preview(@CurrentUser() user: AuthenticatedUser, @Body() dto: CheckoutPreviewDto) {
     return this.service.preview(user.id, dto);
+  }
+
+  @Get('quotes')
+  @ApiOperation({
+    summary: 'Danh sách báo giá thanh toán của Buyer với phân trang và bộ lọc trạng thái',
+    description: 'Hỗ trợ lọc theo trạng thái ACTIVE (chưa dùng & còn hạn), EXPIRED (hết hạn), CONSUMED (đã dùng tạo đơn).',
+  })
+  @ApiDataResponse(CheckoutQuotePaginationResponseDto, 200, 'Danh sách báo giá thanh toán của Buyer')
+  listQuotes(@CurrentUser() user: AuthenticatedUser, @Query() query: ListQuotesQueryDto) {
+    return this.service.listQuotes(user.id, query);
   }
 
   @Get('quotes/:quoteId')

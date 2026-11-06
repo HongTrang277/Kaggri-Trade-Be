@@ -603,6 +603,8 @@ model CheckoutQuoteItem {
   minimumOrderQuantitySnapshot Decimal                  @db.Decimal(18, 3)
   lineSubtotalVnd              BigInt
   availabilityAtPreview        CheckoutType
+  sourceCartItemId             String?                  @db.Uuid
+  sourceCartItemUpdatedAt      DateTime?                @db.Timestamptz(3)
   quote                        CheckoutQuote            @relation(fields: [quoteId], references: [id], onDelete: Cascade)
   vendorGroup                  CheckoutQuoteVendorGroup @relation(fields: [vendorGroupId], references: [id], onDelete: Cascade)
   product                      Product                  @relation(fields: [productId], references: [id], onDelete: Restrict)

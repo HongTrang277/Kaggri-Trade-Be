@@ -6,9 +6,10 @@ import { PrismaService } from '../../../database/prisma.service.js';
 import { CheckoutType, ProductVisibility, SaleUnit } from '../../../generated/prisma/enums.js';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { VendorEligibilityService } from '../../vendor-eligibility/vendor-eligibility.service.js';
-import type { CheckoutPreviewDto, DeliveryAddressDto } from '../dto/checkout.dto.js';
+import { type CheckoutPreviewDto, type DeliveryAddressDto, type ListQuotesQueryDto, QuoteFilterStatus } from '../dto/checkout.dto.js';
 import type {
   CheckoutPreviewResponseDto,
+  CheckoutQuotePaginationResponseDto,
   CheckoutQuoteResponseDto,
   QuoteItemResponseDto,
   QuoteVendorGroupResponseDto,
@@ -17,6 +18,7 @@ import { SHIPPING_QUOTE_PROVIDER, type ShippingQuoteProvider } from './shipping-
 
 interface PreparedItem {
   cartItemId: string;
+  cartItemUpdatedAt?: Date | null;
   productId: string;
   vendorId: string;
   vendorDisplayName: string;
@@ -111,7 +113,6 @@ export class CheckoutService {
       const p = item.product;
       const rev = p.publishedRevision;
       const vendor = p.vendor;
-      const qty = Number(item.quantity);
 
       if (p.visibility !== ProductVisibility.ACTIVE || !rev) {
         throw new AppException(
@@ -139,31 +140,33 @@ export class CheckoutService {
         );
       }
 
-      // Kiểm tra đơn vị bán và MOQ
-      const moq = Number(rev.minimumOrderQuantity);
-      if (qty < moq) {
+      // Kiểm tra đơn vị bán và MOQ bằng Decimal
+      const requestedQtyDec = new Prisma.Decimal(item.quantity);
+      const moqDec = new Prisma.Decimal(rev.minimumOrderQuantity);
+
+      if (requestedQtyDec.lt(moqDec)) {
         throw new AppException(
           ErrorCode.MINIMUM_ORDER_QUANTITY_NOT_MET,
-          `Sản phẩm "${rev.name}" yêu cầu số lượng đặt hàng tối thiểu là ${moq} ${rev.saleUnit}`,
+          `Sản phẩm "${rev.name}" yêu cầu số lượng đặt hàng tối thiểu là ${moqDec.toString()} ${rev.saleUnit}`,
           HttpStatus.BAD_REQUEST,
         );
       }
 
-      if (!this.validateQuantityPrecision(rev.saleUnit, qty)) {
+      if (!this.validateQuantityPrecision(rev.saleUnit, requestedQtyDec)) {
         throw new AppException(
           ErrorCode.INVALID_QUANTITY,
-          `Đơn vị ${rev.saleUnit} của sản phẩm "${rev.name}" yêu cầu số lượng nguyên`,
+          `Đơn vị ${rev.saleUnit} của sản phẩm "${rev.name}" yêu cầu số lượng hợp lệ`,
           HttpStatus.BAD_REQUEST,
         );
       }
 
-      // Phân loại tồn kho khả dụng
-      const onHand = p.inventory?.onHandQuantity ? Number(p.inventory.onHandQuantity) : 0;
-      const reserved = p.inventory?.reservedQuantity ? Number(p.inventory.reservedQuantity) : 0;
-      const availableStock = Math.max(0, onHand - reserved);
+      // Phân loại tồn kho khả dụng bằng Decimal (tránh lỗi làm tròn số thực)
+      const onHandDec = p.inventory?.onHandQuantity ? new Prisma.Decimal(p.inventory.onHandQuantity) : new Prisma.Decimal(0);
+      const reservedDec = p.inventory?.reservedQuantity ? new Prisma.Decimal(p.inventory.reservedQuantity) : new Prisma.Decimal(0);
+      const availableStockDec = Prisma.Decimal.max(new Prisma.Decimal(0), onHandDec.sub(reservedDec));
 
       let classification: CheckoutType;
-      if (availableStock >= qty) {
+      if (availableStockDec.gte(requestedQtyDec)) {
         classification = CheckoutType.IN_STOCK;
       } else if (p.preorderEnabled) {
         classification = CheckoutType.PREORDER;
@@ -177,12 +180,13 @@ export class CheckoutService {
 
       // Tính thành tiền dòng sản phẩm làm tròn HALF_UP
       const lineSubtotal = new Prisma.Decimal(rev.unitPriceVnd)
-        .times(new Prisma.Decimal(qty))
+        .times(requestedQtyDec)
         .toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP)
         .toNumber();
 
       preparedItems.push({
         cartItemId: item.id,
+        cartItemUpdatedAt: item.updatedAt,
         productId: p.id,
         vendorId: vendor.id,
         vendorDisplayName: vendor.displayName || 'Nhà cung cấp',
@@ -190,8 +194,8 @@ export class CheckoutService {
         productNameSnapshot: rev.name,
         saleUnitSnapshot: rev.saleUnit,
         unitPriceVnd: rev.unitPriceVnd,
-        quantity: qty,
-        minimumOrderQuantitySnapshot: moq,
+        quantity: requestedQtyDec.toNumber(),
+        minimumOrderQuantitySnapshot: moqDec.toNumber(),
         lineSubtotalVnd: lineSubtotal,
         availabilityAtPreview: classification,
       });
@@ -248,21 +252,77 @@ export class CheckoutService {
       throw new AppException(ErrorCode.FORBIDDEN, 'Bạn không có quyền truy cập báo giá này', HttpStatus.FORBIDDEN);
     }
 
+    return this.mapQuoteRecord(quote);
+  }
+
+  /**
+   * Danh sách báo giá của Buyer với phân trang và lọc trạng thái ACTIVE, EXPIRED, CONSUMED.
+   */
+  async listQuotes(buyerId: string, query: ListQuotesQueryDto): Promise<CheckoutQuotePaginationResponseDto> {
     const now = new Date();
+    const page = Math.max(1, query.page ?? 1);
+    const limit = Math.min(50, Math.max(1, query.limit ?? 10));
+    const skip = (page - 1) * limit;
+
+    const where: Prisma.CheckoutQuoteWhereInput = {
+      buyerId,
+    };
+
+    if (query.status === QuoteFilterStatus.ACTIVE) {
+      where.consumedAt = null;
+      where.expiresAt = { gt: now };
+    } else if (query.status === QuoteFilterStatus.EXPIRED) {
+      where.consumedAt = null;
+      where.expiresAt = { lte: now };
+    } else if (query.status === QuoteFilterStatus.CONSUMED) {
+      where.consumedAt = { not: null };
+    }
+
+    const [total, records] = await this.prisma.$transaction([
+      this.prisma.checkoutQuote.count({ where }),
+      this.prisma.checkoutQuote.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: limit,
+        include: {
+          vendorGroups: {
+            include: {
+              vendor: { select: { id: true, displayName: true } },
+              items: true,
+            },
+          },
+          items: true,
+        },
+      }),
+    ]);
+
+    const items = records.map((record) => this.mapQuoteRecord(record, now));
+
+    return {
+      items,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
+  }
+
+  private mapQuoteRecord(quote: any, now: Date = new Date()): CheckoutQuoteResponseDto {
     const isExpired = now > quote.expiresAt;
     const isConsumed = quote.consumedAt !== null;
 
-    const vendorGroups: QuoteVendorGroupResponseDto[] = quote.vendorGroups.map((vg) => ({
+    const vendorGroups: QuoteVendorGroupResponseDto[] = quote.vendorGroups.map((vg: any) => ({
       id: vg.id,
       vendorId: vg.vendorId,
       vendorDisplayName: vg.vendor?.displayName || 'Nhà cung cấp',
       merchandiseSubtotalVnd: Number(vg.merchandiseSubtotalVnd),
       shippingFeeVnd: Number(vg.shippingFeeVnd),
       totalVnd: Number(vg.totalVnd),
-      items: vg.items.map((it) => this.mapQuoteItem(it)),
+      items: vg.items.map((it: any) => this.mapQuoteItem(it)),
     }));
 
-    const items: QuoteItemResponseDto[] = quote.items.map((it) => this.mapQuoteItem(it));
+    const items: QuoteItemResponseDto[] = quote.items.map((it: any) => this.mapQuoteItem(it));
 
     return {
       id: quote.id,
@@ -382,6 +442,8 @@ export class CheckoutService {
             minimumOrderQuantitySnapshot: new Prisma.Decimal(item.minimumOrderQuantitySnapshot),
             lineSubtotalVnd: BigInt(item.lineSubtotalVnd),
             availabilityAtPreview: item.availabilityAtPreview,
+            sourceCartItemId: item.cartItemId,
+            sourceCartItemUpdatedAt: item.cartItemUpdatedAt ?? null,
           },
         });
 
@@ -431,15 +493,17 @@ export class CheckoutService {
       minimumOrderQuantitySnapshot: Number(it.minimumOrderQuantitySnapshot),
       lineSubtotalVnd: Number(it.lineSubtotalVnd),
       availabilityAtPreview: it.availabilityAtPreview,
+      sourceCartItemId: it.sourceCartItemId ?? null,
+      sourceCartItemUpdatedAt: it.sourceCartItemUpdatedAt ? it.sourceCartItemUpdatedAt.toISOString() : null,
     };
   }
 
-  private validateQuantityPrecision(unit: SaleUnit, quantity: number): boolean {
-    if (quantity <= 0) return false;
+  private validateQuantityPrecision(unit: SaleUnit, quantity: number | Prisma.Decimal): boolean {
+    const dec = quantity instanceof Prisma.Decimal ? quantity : new Prisma.Decimal(quantity);
+    if (dec.lte(0)) return false;
     if (unit === SaleUnit.KG) {
-      const dec = new Prisma.Decimal(quantity);
       return dec.decimalPlaces() <= 3;
     }
-    return Number.isInteger(quantity);
+    return dec.isInteger();
   }
 }
