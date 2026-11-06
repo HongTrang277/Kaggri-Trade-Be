@@ -150,6 +150,8 @@ model User {
   agreementAuditEvents AgreementAuditEvent[] @relation("AgreementAuditActor")
   productReviews ProductReview[] @relation("ProductReviewer")
   inventoryAdjustments InventoryAdjustment[] @relation("InventoryActor")
+  cart                 Cart?
+  checkoutQuotes       CheckoutQuote[]
 
   @@index([role, accountStatus])
   @@map("users")
@@ -180,6 +182,8 @@ model VendorProfile {
   applications   VendorApplication[]
   agreements     VendorAgreement[]
   products       Product[]
+  checkoutQuoteVendorGroups CheckoutQuoteVendorGroup[]
+  checkoutQuoteItems        CheckoutQuoteItem[]
 
   @@index([approvalStatus])
   @@map("vendor_profiles")
@@ -218,6 +222,8 @@ model Product {
   revisions ProductRevision[] @relation("ProductRevisions")
   inventory ProductInventory?
   reviews ProductReview[]
+  cartItems CartItem[]
+  checkoutQuoteItems CheckoutQuoteItem[]
   @@index([vendorId, visibility])
   @@index([visibility, createdAt])
   @@map("products")
@@ -252,6 +258,7 @@ model ProductRevision {
   category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   images ProductImage[]
   reviews ProductReview[]
+  checkoutQuoteItems CheckoutQuoteItem[]
   @@unique([productId, revisionNumber])
   @@index([status, submittedAt])
   @@index([categoryId, status])
@@ -505,4 +512,100 @@ model RefreshSession {
   @@index([userId, revokedAt])
   @@index([expiresAt])
   @@map("refresh_sessions")
+}
+
+enum CheckoutType {
+  IN_STOCK
+  PREORDER
+}
+
+model Cart {
+  id        String     @id @default(uuid()) @db.Uuid
+  buyerId   String     @unique @db.Uuid
+  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime   @updatedAt @db.Timestamptz(3)
+  buyer     User       @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  items     CartItem[]
+
+  @@map("carts")
+}
+
+model CartItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  cartId    String   @db.Uuid
+  productId String   @db.Uuid
+  quantity  Decimal  @db.Decimal(18, 3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([cartId, productId])
+  @@index([cartId])
+  @@index([productId])
+  @@map("cart_items")
+}
+
+model CheckoutQuote {
+  id                      String                    @id @default(uuid()) @db.Uuid
+  buyerId                 String                    @db.Uuid
+  checkoutType            CheckoutType
+  deliveryAddressSnapshot Json
+  merchandiseSubtotalVnd  BigInt
+  shippingFeeVnd          BigInt
+  totalVnd                BigInt
+  expiresAt               DateTime                  @db.Timestamptz(3)
+  consumedAt              DateTime?                 @db.Timestamptz(3)
+  createdAt               DateTime                  @default(now()) @db.Timestamptz(3)
+  buyer                   User                      @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+  vendorGroups            CheckoutQuoteVendorGroup[]
+  items                   CheckoutQuoteItem[]
+
+  @@index([buyerId, createdAt])
+  @@index([expiresAt, consumedAt])
+  @@map("checkout_quotes")
+}
+
+model CheckoutQuoteVendorGroup {
+  id                     String              @id @default(uuid()) @db.Uuid
+  quoteId                String              @db.Uuid
+  vendorId               String              @db.Uuid
+  merchandiseSubtotalVnd BigInt
+  shippingFeeVnd         BigInt
+  totalVnd               BigInt
+  quote                  CheckoutQuote       @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  vendor                 VendorProfile       @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  items                  CheckoutQuoteItem[]
+
+  @@index([quoteId])
+  @@index([vendorId])
+  @@map("checkout_quote_vendor_groups")
+}
+
+model CheckoutQuoteItem {
+  id                           String                   @id @default(uuid()) @db.Uuid
+  quoteId                      String                   @db.Uuid
+  vendorGroupId                String                   @db.Uuid
+  productId                    String                   @db.Uuid
+  vendorId                     String                   @db.Uuid
+  publishedRevisionId          String                   @db.Uuid
+  productNameSnapshot          String                   @db.VarChar(200)
+  saleUnitSnapshot             SaleUnit
+  unitPriceVnd                 BigInt
+  quantity                     Decimal                  @db.Decimal(18, 3)
+  minimumOrderQuantitySnapshot Decimal                  @db.Decimal(18, 3)
+  lineSubtotalVnd              BigInt
+  availabilityAtPreview        CheckoutType
+  sourceCartItemId             String?                  @db.Uuid
+  sourceCartItemUpdatedAt      DateTime?                @db.Timestamptz(3)
+  quote                        CheckoutQuote            @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  vendorGroup                  CheckoutQuoteVendorGroup @relation(fields: [vendorGroupId], references: [id], onDelete: Cascade)
+  product                      Product                  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  vendor                       VendorProfile            @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  publishedRevision            ProductRevision          @relation(fields: [publishedRevisionId], references: [id], onDelete: Restrict)
+
+  @@index([quoteId])
+  @@index([vendorGroupId])
+  @@index([productId])
+  @@map("checkout_quote_items")
 }

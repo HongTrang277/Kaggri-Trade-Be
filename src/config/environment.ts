@@ -46,5 +46,7 @@ export function validateEnvironment(environment: Environment): Environment {
     MAX_DOCUMENT_UPLOAD_MB: String(positiveInteger(environment, 'MAX_DOCUMENT_UPLOAD_MB', 10)),
     MAX_SIGNATURE_UPLOAD_MB: String(positiveInteger(environment, 'MAX_SIGNATURE_UPLOAD_MB', 2)),
     MAX_PRODUCT_IMAGE_MB: String(positiveInteger(environment, 'MAX_PRODUCT_IMAGE_MB', 5)),
+    DEMO_SHIPPING_FEE_PER_VENDOR_VND: String(positiveInteger(environment, 'DEMO_SHIPPING_FEE_PER_VENDOR_VND', 30000)),
+    CHECKOUT_QUOTE_TTL_MINUTES: String(positiveInteger(environment, 'CHECKOUT_QUOTE_TTL_MINUTES', 15)),
   };
 }

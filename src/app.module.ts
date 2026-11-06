@@ -17,6 +17,7 @@ import { AgreementModule } from './modules/agreements/agreement.module.js';
 import { AdminVendorReviewModule } from './modules/admin-vendor-review/admin-vendor-review.module.js';
 import { VendorEligibilityModule } from './modules/vendor-eligibility/vendor-eligibility.module.js';
 import { ProductsModule } from './modules/products/products.module.js';
+import { CartModule } from './modules/cart/cart.module.js';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { ProductsModule } from './modules/products/products.module.js';
     AdminVendorReviewModule,
     VendorEligibilityModule,
     ProductsModule,
+    CartModule,
   ],
   controllers: [AppController],
   providers: [
