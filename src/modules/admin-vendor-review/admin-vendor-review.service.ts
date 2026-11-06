@@ -69,7 +69,7 @@ export class AdminVendorReviewService {
       if (transition.count !== 1) throw new AppException(ErrorCode.CONFLICT, 'Application was concurrently reviewed', HttpStatus.CONFLICT);
       await tx.vendorApplicationReview.create({ data: { applicationId, adminUserId, decision: dto.decision, previousStatus: application.status, newStatus: target, ...(dto.reason ? { reason: dto.reason.trim() } : {}), requestedDocumentTypes: dto.requestedDocumentTypes ?? [] } });
       await tx.vendorProfile.update({ where: { id: application.vendorId }, data: { approvalStatus: target === VendorApplicationStatus.APPROVED ? VendorApprovalStatus.APPROVED : target === VendorApplicationStatus.REJECTED ? VendorApprovalStatus.REJECTED : VendorApprovalStatus.NOT_SUBMITTED } });
-      await tx.user.update({ where: { id: application.vendor.userId }, data: { accountStatus: target === VendorApplicationStatus.APPROVED ? AccountStatus.ACTIVE : AccountStatus.ONBOARDING_REQUIRED } });
+      await tx.user.updateMany({ where: { id: application.vendor.userId, accountStatus: { not: AccountStatus.SUSPENDED } }, data: { accountStatus: target === VendorApplicationStatus.APPROVED ? AccountStatus.ACTIVE : AccountStatus.ONBOARDING_REQUIRED } });
       return tx.vendorApplication.findUniqueOrThrow({ where: { id: application.id } });
     });
     const agreement = target === VendorApplicationStatus.APPROVED ? await this.agreements.ensureAgreement(application.id, adminUserId) : null;
