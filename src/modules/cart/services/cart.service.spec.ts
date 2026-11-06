@@ -212,7 +212,7 @@ describe('CartService', () => {
 
     const result = await service.getCart('b-1');
     expect(result.items.length).toBe(1);
-    const item = result.items[0];
+    const item = result.items[0]!;
     expect(item.lineSubtotalVnd).toBe(50000); // 33333 * 1.5 = 49999.5 -> làm tròn thành 50000
     expect(item.isValidForCheckout).toBe(false);
     expect(item.validationIssues).toContain('MINIMUM_ORDER_QUANTITY_NOT_MET');
