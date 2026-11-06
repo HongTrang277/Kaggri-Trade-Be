@@ -7,6 +7,7 @@ import { plainToInstance } from 'class-transformer';
 import { validateOrReject } from 'class-validator';
 import { NestFactory } from '@nestjs/core';
 import { createDemoPng, createDemoDocument } from './demo-assets.mjs';
+import { shouldRestoreDemoImage } from './lib/public-images.mjs';
 
 const config = parse(await readFile('.env.demo'));
 for (const key of ['DATABASE_URL', 'DIRECT_URL']) if (new URL(config[key]).pathname !== '/kaggri_dev_demo') throw new Error('Bulk fixtures require kaggri_dev_demo');
@@ -143,6 +144,7 @@ try {
   // Shared DB + local file storage: restore only this known synthetic PNG on each developer machine.
   const root = resolve(config.PRIVATE_STORAGE_DIR || 'storage/demo/private');
   for (const image of await db.productImage.findMany({ where: { sha256Hash: pngHash } })) {
+    if (!shouldRestoreDemoImage(image, pngHash)) continue;
     const path = resolve(root, image.storageKey); const rel = relative(root, path);
     if (!rel || rel.startsWith('..') || isAbsolute(rel)) throw new Error('Unsafe fixture storage key');
     try { await stat(path); } catch (error) {

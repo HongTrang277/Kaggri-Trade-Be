@@ -152,6 +152,8 @@ model User {
   inventoryAdjustments InventoryAdjustment[] @relation("InventoryActor")
   cart                 Cart?
   checkoutQuotes       CheckoutQuote[]
+  parentOrders         ParentOrder[]
+  orderStatusHistory   OrderStatusHistory[]
 
   @@index([role, accountStatus])
   @@map("users")
@@ -175,6 +177,8 @@ model VendorProfile {
   id             String               @id @default(uuid()) @db.Uuid
   userId         String               @unique @db.Uuid
   displayName    String?              @db.VarChar(200)
+  logoUrl        String?              @db.VarChar(1000)
+  coverImageUrl  String?              @db.VarChar(1000)
   approvalStatus VendorApprovalStatus @default(NOT_SUBMITTED)
   createdAt      DateTime             @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime             @updatedAt @db.Timestamptz(3)
@@ -184,6 +188,7 @@ model VendorProfile {
   products       Product[]
   checkoutQuoteVendorGroups CheckoutQuoteVendorGroup[]
   checkoutQuoteItems        CheckoutQuoteItem[]
+  vendorOrders              VendorOrder[]
 
   @@index([approvalStatus])
   @@map("vendor_profiles")
@@ -224,6 +229,8 @@ model Product {
   reviews ProductReview[]
   cartItems CartItem[]
   checkoutQuoteItems CheckoutQuoteItem[]
+  orderItems OrderItem[]
+  inventoryReservations InventoryReservation[]
   @@index([vendorId, visibility])
   @@index([visibility, createdAt])
   @@map("products")
@@ -259,6 +266,7 @@ model ProductRevision {
   images ProductImage[]
   reviews ProductReview[]
   checkoutQuoteItems CheckoutQuoteItem[]
+  orderItems OrderItem[]
   @@unique([productId, revisionNumber])
   @@index([status, submittedAt])
   @@index([categoryId, status])
@@ -268,7 +276,7 @@ model ProductRevision {
 model ProductImage {
   id String @id @default(uuid()) @db.Uuid
   revisionId String @db.Uuid
-  storageKey String @db.VarChar(500)
+  storageKey String @db.VarChar(1000)
   mimeType String @db.VarChar(100)
   sizeBytes Int
   sha256Hash String @db.Char(64)
@@ -340,6 +348,8 @@ model VendorApplication {
   registrationNumber     String?                 @db.VarChar(100)
   taxCode                String?                 @db.VarChar(64)
   businessDescription    String?                 @db.Text
+  logoUrl                String?                 @db.VarChar(1000)
+  coverImageUrl          String?                 @db.VarChar(1000)
   status                 VendorApplicationStatus @default(DRAFT)
   submittedAt            DateTime?               @db.Timestamptz(3)
   approvedAt             DateTime?               @db.Timestamptz(3)
@@ -560,6 +570,7 @@ model CheckoutQuote {
   buyer                   User                      @relation(fields: [buyerId], references: [id], onDelete: Restrict)
   vendorGroups            CheckoutQuoteVendorGroup[]
   items                   CheckoutQuoteItem[]
+  parentOrders            ParentOrder[]
 
   @@index([buyerId, createdAt])
   @@index([expiresAt, consumedAt])
@@ -608,4 +619,183 @@ model CheckoutQuoteItem {
   @@index([vendorGroupId])
   @@index([productId])
   @@map("checkout_quote_items")
+}
+
+enum ParentOrderStatus {
+  AWAITING_VENDOR_CONFIRMATION
+  READY_FOR_PAYMENT
+  PENDING_PAYMENT
+  PAID
+  PROCESSING
+  READY_TO_SHIP
+  SHIPPED
+  DELIVERED
+  COMPLETED
+  CANCELLED
+  PAYMENT_EXPIRED
+  CONFIRMATION_EXPIRED
+}
+
+enum VendorOrderStatus {
+  AWAITING_CONFIRMATION
+  CONFIRMED
+  PENDING_PAYMENT
+  PAID
+  PREPARING
+  READY_TO_SHIP
+  SHIPPED
+  DELIVERED
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  NOT_REQUESTED
+  PENDING
+  SUCCEEDED
+  FAILED
+  EXPIRED
+  REFUND_REQUIRED
+  REFUND_PENDING
+  REFUNDED
+}
+
+enum ReservationStatus {
+  ACTIVE
+  RELEASED
+  CONSUMED
+}
+
+enum OrderActorType {
+  BUYER
+  VENDOR
+  ADMIN
+  SYSTEM
+}
+
+model ParentOrder {
+  id                      String                  @id @default(uuid()) @db.Uuid
+  orderNumber             String                  @unique @db.VarChar(50)
+  buyerId                 String                  @db.Uuid
+  checkoutQuoteId         String                  @db.Uuid
+  checkoutType            CheckoutType
+  status                  ParentOrderStatus
+  paymentStatus           PaymentStatus           @default(NOT_REQUESTED)
+  merchandiseSubtotalVnd  BigInt
+  shippingFeeVnd          BigInt
+  totalVnd                BigInt
+  deliveryAddressSnapshot Json
+  paymentExpiresAt        DateTime?               @db.Timestamptz(3)
+  confirmationExpiresAt   DateTime?               @db.Timestamptz(3)
+  createdAt               DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime                @updatedAt @db.Timestamptz(3)
+  buyer                   User                    @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+  checkoutQuote           CheckoutQuote           @relation(fields: [checkoutQuoteId], references: [id], onDelete: Restrict)
+  vendorOrders            VendorOrder[]
+  statusHistory           OrderStatusHistory[]
+  idempotencyRecords      OrderIdempotencyRecord[]
+
+  @@index([buyerId, status])
+  @@index([status, paymentExpiresAt])
+  @@index([status, confirmationExpiresAt])
+  @@index([createdAt])
+  @@map("parent_orders")
+}
+
+model VendorOrder {
+  id                     String               @id @default(uuid()) @db.Uuid
+  orderNumber            String               @unique @db.VarChar(60)
+  parentOrderId          String               @db.Uuid
+  vendorId               String               @db.Uuid
+  status                 VendorOrderStatus
+  merchandiseSubtotalVnd BigInt
+  shippingFeeVnd         BigInt
+  totalVnd               BigInt
+  confirmedAt            DateTime?            @db.Timestamptz(3)
+  rejectionReason        String?              @db.Text
+  estimatedReadyAt       DateTime?            @db.Timestamptz(3)
+  vendorNote             String?              @db.Text
+  createdAt              DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime             @updatedAt @db.Timestamptz(3)
+  parentOrder            ParentOrder          @relation(fields: [parentOrderId], references: [id], onDelete: Cascade)
+  vendor                 VendorProfile        @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  items                  OrderItem[]
+  statusHistory          OrderStatusHistory[]
+
+  @@index([parentOrderId])
+  @@index([vendorId, status])
+  @@map("vendor_orders")
+}
+
+model OrderItem {
+  id                           String                 @id @default(uuid()) @db.Uuid
+  vendorOrderId                String                 @db.Uuid
+  productId                    String                 @db.Uuid
+  publishedRevisionId          String                 @db.Uuid
+  productNameSnapshot          String                 @db.VarChar(200)
+  saleUnitSnapshot             SaleUnit
+  unitPriceVnd                 BigInt
+  quantity                     Decimal                @db.Decimal(18, 3)
+  minimumOrderQuantitySnapshot Decimal                @db.Decimal(18, 3)
+  lineSubtotalVnd              BigInt
+  vendorOrder                  VendorOrder            @relation(fields: [vendorOrderId], references: [id], onDelete: Cascade)
+  product                      Product                @relation(fields: [productId], references: [id], onDelete: Restrict)
+  publishedRevision            ProductRevision        @relation(fields: [publishedRevisionId], references: [id], onDelete: Restrict)
+  reservations                 InventoryReservation[]
+
+  @@index([vendorOrderId])
+  @@index([productId])
+  @@map("order_items")
+}
+
+model InventoryReservation {
+  id          String            @id @default(uuid()) @db.Uuid
+  orderItemId String            @db.Uuid
+  productId   String            @db.Uuid
+  quantity    Decimal           @db.Decimal(18, 3)
+  status      ReservationStatus @default(ACTIVE)
+  expiresAt   DateTime?         @db.Timestamptz(3)
+  releasedAt  DateTime?         @db.Timestamptz(3)
+  consumedAt  DateTime?         @db.Timestamptz(3)
+  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
+  orderItem   OrderItem         @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  product     Product           @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([orderItemId])
+  @@index([productId, status])
+  @@index([status, expiresAt])
+  @@map("inventory_reservations")
+}
+
+model OrderStatusHistory {
+  id             String          @id @default(uuid()) @db.Uuid
+  parentOrderId  String          @db.Uuid
+  vendorOrderId  String?         @db.Uuid
+  actorUserId    String?         @db.Uuid
+  actorType      OrderActorType
+  previousStatus String          @db.VarChar(50)
+  newStatus      String          @db.VarChar(50)
+  reason         String?         @db.Text
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  parentOrder    ParentOrder     @relation(fields: [parentOrderId], references: [id], onDelete: Cascade)
+  vendorOrder    VendorOrder?    @relation(fields: [vendorOrderId], references: [id], onDelete: Cascade)
+  actorUser      User?           @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([parentOrderId, createdAt])
+  @@index([vendorOrderId])
+  @@map("order_status_history")
+}
+
+model OrderIdempotencyRecord {
+  id             String      @id @default(uuid()) @db.Uuid
+  buyerId        String      @db.Uuid
+  idempotencyKey String      @db.VarChar(128)
+  requestHash    String      @db.Char(64)
+  parentOrderId  String      @db.Uuid
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+  parentOrder    ParentOrder @relation(fields: [parentOrderId], references: [id], onDelete: Cascade)
+
+  @@unique([buyerId, idempotencyKey])
+  @@index([parentOrderId])
+  @@map("order_idempotency_records")
 }
