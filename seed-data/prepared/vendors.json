@@ -1,0 +1,2328 @@
+[
+  {
+    "sourceVendorId": "VND001",
+    "email": "vendor001@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "COOPERATIVE",
+      "legalName": "Hợp tác xã Nông nghiệp Rau Xanh An Bình",
+      "displayName": "[DEMO] Rau Xanh An Bình",
+      "businessAddress": "Lô 001, đường Nông Sản Mẫu, khu sản xuất giả lập 01-01, Hà Nội",
+      "province": "Hà Nội",
+      "representativeName": "Nguyễn Văn An",
+      "representativePosition": "Giám đốc hợp tác xã",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Rau Xanh An Bình cung cấp rau ăn lá, rau gia vị và rau củ tại Hà Nội. Rau được lựa chọn theo mùa, có thể sơ chế và đóng gói theo nhu cầu của cửa hàng, quán ăn hoặc bếp gia đình."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000001",
+      "combinedMockRegistration": "MOCK-REG-000001",
+      "productionArea": "Khu sản xuất mẫu 01-01 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4d/2830Manual_harvesting_of_vegetables_in_the_Philippines_02.jpg/960px-2830Manual_harvesting_of_vegetables_in_the_Philippines_02.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b6/0378jfLandscape_paddy_fields_grasslands_Farm_Roads_Bridge_Creek_Irrigation_Bustos_Bulacanfvf_01.jpg/960px-0378jfLandscape_paddy_fields_grasslands_Farm_Roads_Bridge_Creek_Irrigation_Bustos_Bulacanfvf_01.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND002",
+    "email": "vendor002@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "ENTERPRISE",
+      "legalName": "Công ty TNHH Nông sản Vườn Quả An Bình",
+      "displayName": "[DEMO] Vườn Quả An Bình",
+      "businessAddress": "Lô 002, đường Nông Sản Mẫu, khu sản xuất giả lập 01-02, Hà Nội",
+      "province": "Hà Nội",
+      "representativeName": "Trần Thị Bình",
+      "representativePosition": "Giám đốc",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Vườn Quả An Bình cung cấp trái cây nhiệt đới và trái cây theo mùa tại Hà Nội. Trái cây được phân loại theo kích cỡ và độ chín để khách dễ chọn cho nhu cầu ăn tươi, làm quà hoặc kinh doanh."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000002",
+      "combinedMockRegistration": "MOCK-REG-000002",
+      "productionArea": "Khu sản xuất mẫu 01-02 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ad/Fresh_Durian_Fruits_Stacked_at_Davao_city.jpg/960px-Fresh_Durian_Fruits_Stacked_at_Davao_city.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/51/0396jfLandscape_paddy_fields_grasslands_Farm_Roads_Bridge_Creek_Irrigation_Bustos_Bulacanfvf_06.jpg/960px-0396jfLandscape_paddy_fields_grasslands_Farm_Roads_Bridge_Creek_Irrigation_Bustos_Bulacanfvf_06.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND003",
+    "email": "vendor003@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "HOUSEHOLD_BUSINESS",
+      "legalName": "Hộ kinh doanh Lúa Vàng An Bình",
+      "displayName": "[DEMO] Lúa Vàng An Bình",
+      "businessAddress": "Lô 003, đường Nông Sản Mẫu, khu sản xuất giả lập 01-03, Hà Nội",
+      "province": "Hà Nội",
+      "representativeName": "Lê Minh Châu",
+      "representativePosition": "Chủ hộ kinh doanh",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Lúa Vàng An Bình cung cấp gạo, lúa và phụ phẩm lúa gạo tại Hà Nội. Cơ sở nhận xay xát và đóng bao theo quy cách, phù hợp với nhu cầu của đại lý, quán ăn và bếp ăn."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000003",
+      "combinedMockRegistration": "MOCK-REG-000003",
+      "productionArea": "Khu sản xuất mẫu 01-03 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/45/Brown_rice_%28whole_grain_rice%29_photographed_in_West_Bengal%2C_India.jpg/960px-Brown_rice_%28whole_grain_rice%29_photographed_in_West_Bengal%2C_India.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cd/0410jfLandscape_paddy_fields_grasslands_Farm_Roads_Bridge_Creek_Irrigation_Bustos_Bulacanfvf_01.jpg/960px-0410jfLandscape_paddy_fields_grasslands_Farm_Roads_Bridge_Creek_Irrigation_Bustos_Bulacanfvf_01.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND004",
+    "email": "vendor004@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "INDIVIDUAL_PRODUCER",
+      "legalName": "Phạm Quốc Dũng",
+      "displayName": "[DEMO] Cà Phê An Bình",
+      "businessAddress": "Lô 004, đường Nông Sản Mẫu, khu sản xuất giả lập 01-04, Hà Nội",
+      "province": "Hà Nội",
+      "representativeName": "Phạm Quốc Dũng",
+      "representativePosition": null,
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Cà Phê An Bình cung cấp cà phê nhân và cà phê rang xay tại Hà Nội. Khách có thể chọn cà phê nhân hoặc cà phê rang xay, đồng thời trao đổi về mức rang và cách đóng gói phù hợp."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000004",
+      "combinedMockRegistration": null,
+      "productionArea": "Khu sản xuất mẫu 01-04 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cf/Coffee_Beans_macro_1.jpg/960px-Coffee_Beans_macro_1.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/69/Catoctin_Mountain_and_farm_MD1.jpg/960px-Catoctin_Mountain_and_farm_MD1.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND005",
+    "email": "vendor005@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "COOPERATIVE",
+      "legalName": "Hợp tác xã Nông nghiệp Đồi Chè An Bình",
+      "displayName": "[DEMO] Đồi Chè An Bình",
+      "businessAddress": "Lô 005, đường Nông Sản Mẫu, khu sản xuất giả lập 01-05, Hà Nội",
+      "province": "Hà Nội",
+      "representativeName": "Hoàng Thu Hà",
+      "representativePosition": "Giám đốc hợp tác xã",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Đồi Chè An Bình cung cấp chè xanh, chè khô và trà thảo mộc tại Hà Nội. Sản phẩm có nhiều lựa chọn cho nhu cầu pha uống hằng ngày, làm quà hoặc phục vụ tại quán."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000005",
+      "combinedMockRegistration": "MOCK-REG-000005",
+      "productionArea": "Khu sản xuất mẫu 01-05 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c8/Cameron_Bharat_Tea_Plantation%2C_Cameron_Highlands%2C_Malaysia%2C_20250829_1424_4026.jpg/960px-Cameron_Bharat_Tea_Plantation%2C_Cameron_Highlands%2C_Malaysia%2C_20250829_1424_4026.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/96/Farm_landscape_at_Hollyhurst_farm_-_geograph.org.uk_-_5236584.jpg/960px-Farm_landscape_at_Hollyhurst_farm_-_geograph.org.uk_-_5236584.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND006",
+    "email": "vendor006@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "ENTERPRISE",
+      "legalName": "Công ty TNHH Nông sản Gia Vị An Bình",
+      "displayName": "[DEMO] Gia Vị An Bình",
+      "businessAddress": "Lô 006, đường Nông Sản Mẫu, khu sản xuất giả lập 01-06, Hà Nội",
+      "province": "Hà Nội",
+      "representativeName": "Vũ Đức Huy",
+      "representativePosition": "Giám đốc",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Gia Vị An Bình cung cấp hồ tiêu, quế, hồi và gừng tại Hà Nội. Các loại gia vị được cung cấp ở dạng tươi hoặc khô tùy mặt hàng, thuận tiện cho chế biến và kinh doanh thực phẩm."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000006",
+      "combinedMockRegistration": "MOCK-REG-000006",
+      "productionArea": "Khu sản xuất mẫu 01-06 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/41/Aneka_rempah_dan_bumbu_dapur.jpg/960px-Aneka_rempah_dan_bumbu_dapur.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/d/dc/Farmed_landscape_-_geograph.org.uk_-_5961320.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND007",
+    "email": "vendor007@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "HOUSEHOLD_BUSINESS",
+      "legalName": "Hộ kinh doanh Hạt Lành An Bình",
+      "displayName": "[DEMO] Hạt Lành An Bình",
+      "businessAddress": "Lô 007, đường Nông Sản Mẫu, khu sản xuất giả lập 01-07, Hà Nội",
+      "province": "Hà Nội",
+      "representativeName": "Đặng Ngọc Lan",
+      "representativePosition": "Chủ hộ kinh doanh",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Hạt Lành An Bình cung cấp hạt điều, đậu và mè tại Hà Nội. Hạt và đậu được phân loại, đóng gói theo lượng đặt, phù hợp để chế biến món ăn hoặc bán lẻ."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000007",
+      "combinedMockRegistration": "MOCK-REG-000007",
+      "productionArea": "Khu sản xuất mẫu 01-07 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/24/Anacardium_occidentale_from_Margarita_island.jpg/960px-Anacardium_occidentale_from_Margarita_island.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/7/7b/Fields_and_landscape_near_Palace_Farm_-_geograph.org.uk_-_4365304.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND008",
+    "email": "vendor008@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "INDIVIDUAL_PRODUCER",
+      "legalName": "Bùi Thanh Nam",
+      "displayName": "[DEMO] Nấm Sạch An Bình",
+      "businessAddress": "Lô 008, đường Nông Sản Mẫu, khu sản xuất giả lập 01-08, Hà Nội",
+      "province": "Hà Nội",
+      "representativeName": "Bùi Thanh Nam",
+      "representativePosition": null,
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Nấm Sạch An Bình cung cấp nấm bào ngư, nấm rơm và nấm linh chi tại Hà Nội. Cơ sở cung cấp nấm tươi và nấm khô tùy loại; khách có thể trao đổi lịch nhận hàng để chủ động việc chế biến."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000008",
+      "combinedMockRegistration": null,
+      "productionArea": "Khu sản xuất mẫu 01-08 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/Dried_mushrooms.jpg/960px-Dried_mushrooms.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/0/0b/High_Weald_Landscape_Trail_descending_from_Pickeridge_Farm_-_geograph.org.uk_-_1438763.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND009",
+    "email": "vendor009@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "COOPERATIVE",
+      "legalName": "Hợp tác xã Nông nghiệp Củ Ngọt An Bình",
+      "displayName": "[DEMO] Củ Ngọt An Bình",
+      "businessAddress": "Lô 009, đường Nông Sản Mẫu, khu sản xuất giả lập 01-09, Hà Nội",
+      "province": "Hà Nội",
+      "representativeName": "Đỗ Bảo Ngọc",
+      "representativePosition": "Giám đốc hợp tác xã",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Củ Ngọt An Bình cung cấp khoai lang, khoai tây và sắn tại Hà Nội. Các loại củ được làm sạch và phân cỡ theo yêu cầu, phục vụ nhu cầu bán lẻ, nấu ăn và chế biến."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000009",
+      "combinedMockRegistration": "MOCK-REG-000009",
+      "productionArea": "Khu sản xuất mẫu 01-09 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c0/Labeled_native_potato_varieties_in_Santa_Teresa%2C_Cusco%2C_Peru.jpg/960px-Labeled_native_potato_varieties_in_Santa_Teresa%2C_Cusco%2C_Peru.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5a/Landscape_near_Shuttington_Fields_Farm_-_geograph.org.uk_-_7201140.jpg/960px-Landscape_near_Shuttington_Fields_Farm_-_geograph.org.uk_-_7201140.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND010",
+    "email": "vendor010@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "ENTERPRISE",
+      "legalName": "Công ty TNHH Nông sản Vườn Hoa An Bình",
+      "displayName": "[DEMO] Vườn Hoa An Bình",
+      "businessAddress": "Lô 010, đường Nông Sản Mẫu, khu sản xuất giả lập 01-10, Hà Nội",
+      "province": "Hà Nội",
+      "representativeName": "Hồ Minh Phúc",
+      "representativePosition": "Giám đốc",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Vườn Hoa An Bình cung cấp hoa cắt cành, cây giống và cây cảnh tại Hà Nội. Khách có thể lựa chọn hoa, cây giống hoặc cây cảnh theo mùa và trao đổi cách đóng gói phù hợp khi vận chuyển."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000010",
+      "combinedMockRegistration": "MOCK-REG-000010",
+      "productionArea": "Khu sản xuất mẫu 01-10 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e1/A_pink_flower_in_a_nursery_in_Tlokweng.jpg/960px-A_pink_flower_in_a_nursery_in_Tlokweng.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/Bean_greenhouse_%284733273245%29.jpg/960px-Bean_greenhouse_%284733273245%29.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND011",
+    "email": "vendor011@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "HOUSEHOLD_BUSINESS",
+      "legalName": "Hộ kinh doanh Rau Xanh Bình Minh",
+      "displayName": "[DEMO] Rau Xanh Bình Minh",
+      "businessAddress": "Lô 011, đường Nông Sản Mẫu, khu sản xuất giả lập 02-01, Đà Nẵng",
+      "province": "Đà Nẵng",
+      "representativeName": "Trần Quốc Dũng",
+      "representativePosition": "Chủ hộ kinh doanh",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Tại Đà Nẵng, Rau Xanh Bình Minh chuyên cung cấp rau ăn lá, rau gia vị và rau củ. Rau được lựa chọn theo mùa, có thể sơ chế và đóng gói theo nhu cầu của cửa hàng, quán ăn hoặc bếp gia đình."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000011",
+      "combinedMockRegistration": "MOCK-REG-000011",
+      "productionArea": "Khu sản xuất mẫu 02-01 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/2830Manual_harvesting_of_vegetables_in_the_Philippines_15.jpg/960px-2830Manual_harvesting_of_vegetables_in_the_Philippines_15.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/28/Greenhouse_Complex%2C_FP%2C_UPM_%28221031-1200%29.jpg/960px-Greenhouse_Complex%2C_FP%2C_UPM_%28221031-1200%29.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND012",
+    "email": "vendor012@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "INDIVIDUAL_PRODUCER",
+      "legalName": "Lê Thu Hà",
+      "displayName": "[DEMO] Vườn Quả Bình Minh",
+      "businessAddress": "Lô 012, đường Nông Sản Mẫu, khu sản xuất giả lập 02-02, Đà Nẵng",
+      "province": "Đà Nẵng",
+      "representativeName": "Lê Thu Hà",
+      "representativePosition": null,
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Tại Đà Nẵng, Vườn Quả Bình Minh chuyên cung cấp trái cây nhiệt đới và trái cây theo mùa. Trái cây được phân loại theo kích cỡ và độ chín để khách dễ chọn cho nhu cầu ăn tươi, làm quà hoặc kinh doanh."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000012",
+      "combinedMockRegistration": null,
+      "productionArea": "Khu sản xuất mẫu 02-02 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/7/7f/Fresh_Nigerian_cherry_fruits.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0a/Greenhouse_agriculture_in_Namibia.jpg/960px-Greenhouse_agriculture_in_Namibia.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND013",
+    "email": "vendor013@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "COOPERATIVE",
+      "legalName": "Hợp tác xã Nông nghiệp Lúa Vàng Bình Minh",
+      "displayName": "[DEMO] Lúa Vàng Bình Minh",
+      "businessAddress": "Lô 013, đường Nông Sản Mẫu, khu sản xuất giả lập 02-03, Đà Nẵng",
+      "province": "Đà Nẵng",
+      "representativeName": "Phạm Đức Huy",
+      "representativePosition": "Giám đốc hợp tác xã",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Tại Đà Nẵng, Lúa Vàng Bình Minh chuyên cung cấp gạo, lúa và phụ phẩm lúa gạo. Cơ sở nhận xay xát và đóng bao theo quy cách, phù hợp với nhu cầu của đại lý, quán ăn và bếp ăn."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000013",
+      "combinedMockRegistration": "MOCK-REG-000013",
+      "productionArea": "Khu sản xuất mẫu 02-03 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/Rice_Grains_at_Bakin_Dogo_Market_Kaduna_North.jpg/960px-Rice_Grains_at_Bakin_Dogo_Market_Kaduna_North.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9a/Greenhouse_in_Fen_Drayton_-_geograph.org.uk_-_4983539.jpg/960px-Greenhouse_in_Fen_Drayton_-_geograph.org.uk_-_4983539.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND014",
+    "email": "vendor014@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "ENTERPRISE",
+      "legalName": "Công ty TNHH Nông sản Cà Phê Bình Minh",
+      "displayName": "[DEMO] Cà Phê Bình Minh",
+      "businessAddress": "Lô 014, đường Nông Sản Mẫu, khu sản xuất giả lập 02-04, Đà Nẵng",
+      "province": "Đà Nẵng",
+      "representativeName": "Hoàng Ngọc Lan",
+      "representativePosition": "Giám đốc",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Tại Đà Nẵng, Cà Phê Bình Minh chuyên cung cấp cà phê nhân và cà phê rang xay. Khách có thể chọn cà phê nhân hoặc cà phê rang xay, đồng thời trao đổi về mức rang và cách đóng gói phù hợp."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000014",
+      "combinedMockRegistration": "MOCK-REG-000014",
+      "productionArea": "Khu sản xuất mẫu 02-04 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/85/Coffee_Beans_macro_5.jpg/960px-Coffee_Beans_macro_5.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e6/Greenhouses_in_Virginia.jpg/960px-Greenhouses_in_Virginia.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND015",
+    "email": "vendor015@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "HOUSEHOLD_BUSINESS",
+      "legalName": "Hộ kinh doanh Đồi Chè Bình Minh",
+      "displayName": "[DEMO] Đồi Chè Bình Minh",
+      "businessAddress": "Lô 015, đường Nông Sản Mẫu, khu sản xuất giả lập 02-05, Đà Nẵng",
+      "province": "Đà Nẵng",
+      "representativeName": "Vũ Thanh Nam",
+      "representativePosition": "Chủ hộ kinh doanh",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Tại Đà Nẵng, Đồi Chè Bình Minh chuyên cung cấp chè xanh, chè khô và trà thảo mộc. Sản phẩm có nhiều lựa chọn cho nhu cầu pha uống hằng ngày, làm quà hoặc phục vụ tại quán."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000015",
+      "combinedMockRegistration": "MOCK-REG-000015",
+      "productionArea": "Khu sản xuất mẫu 02-05 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b1/Camellia_sinensis_in_Bao_Loc.jpg/960px-Camellia_sinensis_in_Bao_Loc.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/80/Large_greenhouse%2C_Fen_Drayton_-_geograph.org.uk_-_2827459.jpg/960px-Large_greenhouse%2C_Fen_Drayton_-_geograph.org.uk_-_2827459.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND016",
+    "email": "vendor016@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "INDIVIDUAL_PRODUCER",
+      "legalName": "Đặng Bảo Ngọc",
+      "displayName": "[DEMO] Gia Vị Bình Minh",
+      "businessAddress": "Lô 016, đường Nông Sản Mẫu, khu sản xuất giả lập 02-06, Đà Nẵng",
+      "province": "Đà Nẵng",
+      "representativeName": "Đặng Bảo Ngọc",
+      "representativePosition": null,
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Tại Đà Nẵng, Gia Vị Bình Minh chuyên cung cấp hồ tiêu, quế, hồi và gừng. Các loại gia vị được cung cấp ở dạng tươi hoặc khô tùy mặt hàng, thuận tiện cho chế biến và kinh doanh thực phẩm."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000016",
+      "combinedMockRegistration": null,
+      "productionArea": "Khu sản xuất mẫu 02-06 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8b/Black_Pepper_-_Piper_nigrum_-_Le_Jardin_du_Roi_-_01.jpg/960px-Black_Pepper_-_Piper_nigrum_-_Le_Jardin_du_Roi_-_01.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/Green_Landscape_with_Farm_Buildings.jpg/960px-Green_Landscape_with_Farm_Buildings.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND017",
+    "email": "vendor017@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "COOPERATIVE",
+      "legalName": "Hợp tác xã Nông nghiệp Hạt Lành Bình Minh",
+      "displayName": "[DEMO] Hạt Lành Bình Minh",
+      "businessAddress": "Lô 017, đường Nông Sản Mẫu, khu sản xuất giả lập 02-07, Đà Nẵng",
+      "province": "Đà Nẵng",
+      "representativeName": "Bùi Minh Phúc",
+      "representativePosition": "Giám đốc hợp tác xã",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Tại Đà Nẵng, Hạt Lành Bình Minh chuyên cung cấp hạt điều, đậu và mè. Hạt và đậu được phân loại, đóng gói theo lượng đặt, phù hợp để chế biến món ăn hoặc bán lẻ."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000017",
+      "combinedMockRegistration": "MOCK-REG-000017",
+      "productionArea": "Khu sản xuất mẫu 02-07 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b9/CASHEW_NUTS.jpg/960px-CASHEW_NUTS.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/%D9%85%D8%B2%D8%B1%D8%B9%D8%A9_%D8%AE%D8%B6%D8%A7%D8%B1.jpg/960px-%D9%85%D8%B2%D8%B1%D8%B9%D8%A9_%D8%AE%D8%B6%D8%A7%D8%B1.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND018",
+    "email": "vendor018@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "ENTERPRISE",
+      "legalName": "Công ty TNHH Nông sản Nấm Sạch Bình Minh",
+      "displayName": "[DEMO] Nấm Sạch Bình Minh",
+      "businessAddress": "Lô 018, đường Nông Sản Mẫu, khu sản xuất giả lập 02-08, Đà Nẵng",
+      "province": "Đà Nẵng",
+      "representativeName": "Đỗ Văn An",
+      "representativePosition": "Giám đốc",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Tại Đà Nẵng, Nấm Sạch Bình Minh chuyên cung cấp nấm bào ngư, nấm rơm và nấm linh chi. Cơ sở cung cấp nấm tươi và nấm khô tùy loại; khách có thể trao đổi lịch nhận hàng để chủ động việc chế biến."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000018",
+      "combinedMockRegistration": "MOCK-REG-000018",
+      "productionArea": "Khu sản xuất mẫu 02-08 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Edible_fungi_2017_G1.jpg/960px-Edible_fungi_2017_G1.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/Agri_students_prep_their_greenhouse_%2813608874363%29.jpg/960px-Agri_students_prep_their_greenhouse_%2813608874363%29.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND019",
+    "email": "vendor019@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "HOUSEHOLD_BUSINESS",
+      "legalName": "Hộ kinh doanh Củ Ngọt Bình Minh",
+      "displayName": "[DEMO] Củ Ngọt Bình Minh",
+      "businessAddress": "Lô 019, đường Nông Sản Mẫu, khu sản xuất giả lập 02-09, Đà Nẵng",
+      "province": "Đà Nẵng",
+      "representativeName": "Hồ Thị Bình",
+      "representativePosition": "Chủ hộ kinh doanh",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Tại Đà Nẵng, Củ Ngọt Bình Minh chuyên cung cấp khoai lang, khoai tây và sắn. Các loại củ được làm sạch và phân cỡ theo yêu cầu, phục vụ nhu cầu bán lẻ, nấu ăn và chế biến."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000019",
+      "combinedMockRegistration": "MOCK-REG-000019",
+      "productionArea": "Khu sản xuất mẫu 02-09 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Potato_for_sale_in_Nigeria.jpg/960px-Potato_for_sale_in_Nigeria.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/61/Entrance_for_Taylors_Farm_Shop_-_geograph.org.uk_-_8280385.jpg/960px-Entrance_for_Taylors_Farm_Shop_-_geograph.org.uk_-_8280385.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND020",
+    "email": "vendor020@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "INDIVIDUAL_PRODUCER",
+      "legalName": "Nguyễn Minh Châu",
+      "displayName": "[DEMO] Vườn Hoa Bình Minh",
+      "businessAddress": "Lô 020, đường Nông Sản Mẫu, khu sản xuất giả lập 02-10, Đà Nẵng",
+      "province": "Đà Nẵng",
+      "representativeName": "Nguyễn Minh Châu",
+      "representativePosition": null,
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Tại Đà Nẵng, Vườn Hoa Bình Minh chuyên cung cấp hoa cắt cành, cây giống và cây cảnh. Khách có thể lựa chọn hoa, cây giống hoặc cây cảnh theo mùa và trao đổi cách đóng gói phù hợp khi vận chuyển."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000020",
+      "combinedMockRegistration": null,
+      "productionArea": "Khu sản xuất mẫu 02-10 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9e/Flower_nursery_at_Company_Garden_in_Mussoorie_01.jpg/960px-Flower_nursery_at_Company_Garden_in_Mussoorie_01.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5e/El_Ejido_aerial.jpg/960px-El_Ejido_aerial.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND021",
+    "email": "vendor021@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "COOPERATIVE",
+      "legalName": "Hợp tác xã Nông nghiệp Rau Xanh Hòa Phát",
+      "displayName": "[DEMO] Rau Xanh Hòa Phát",
+      "businessAddress": "Lô 021, đường Nông Sản Mẫu, khu sản xuất giả lập 03-01, Lâm Đồng",
+      "province": "Lâm Đồng",
+      "representativeName": "Lê Ngọc Lan",
+      "representativePosition": "Giám đốc hợp tác xã",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Rau Xanh Hòa Phát là cơ sở tại Lâm Đồng, chuyên về rau ăn lá, rau gia vị và rau củ. Rau được lựa chọn theo mùa, có thể sơ chế và đóng gói theo nhu cầu của cửa hàng, quán ăn hoặc bếp gia đình."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000021",
+      "combinedMockRegistration": "MOCK-REG-000021",
+      "productionArea": "Khu sản xuất mẫu 03-01 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/2830Manual_harvesting_of_vegetables_in_the_Philippines_26.jpg/960px-2830Manual_harvesting_of_vegetables_in_the_Philippines_26.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/82/Greenhouse_agriculture_%289254%29.jpg/960px-Greenhouse_agriculture_%289254%29.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND022",
+    "email": "vendor022@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "ENTERPRISE",
+      "legalName": "Công ty TNHH Nông sản Vườn Quả Hòa Phát",
+      "displayName": "[DEMO] Vườn Quả Hòa Phát",
+      "businessAddress": "Lô 022, đường Nông Sản Mẫu, khu sản xuất giả lập 03-02, Lâm Đồng",
+      "province": "Lâm Đồng",
+      "representativeName": "Phạm Thanh Nam",
+      "representativePosition": "Giám đốc",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Vườn Quả Hòa Phát là cơ sở tại Lâm Đồng, chuyên về trái cây nhiệt đới và trái cây theo mùa. Trái cây được phân loại theo kích cỡ và độ chín để khách dễ chọn cho nhu cầu ăn tươi, làm quà hoặc kinh doanh."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000022",
+      "combinedMockRegistration": "MOCK-REG-000022",
+      "productionArea": "Khu sản xuất mẫu 03-02 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/13/Fresh_cut_fruits_and_vegetables.jpg/960px-Fresh_cut_fruits_and_vegetables.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/81/Roselea_Nursery_Farm_Shop_-_geograph.org.uk_-_2645947.jpg/960px-Roselea_Nursery_Farm_Shop_-_geograph.org.uk_-_2645947.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND023",
+    "email": "vendor023@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "HOUSEHOLD_BUSINESS",
+      "legalName": "Hộ kinh doanh Lúa Vàng Hòa Phát",
+      "displayName": "[DEMO] Lúa Vàng Hòa Phát",
+      "businessAddress": "Lô 023, đường Nông Sản Mẫu, khu sản xuất giả lập 03-03, Lâm Đồng",
+      "province": "Lâm Đồng",
+      "representativeName": "Hoàng Bảo Ngọc",
+      "representativePosition": "Chủ hộ kinh doanh",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Lúa Vàng Hòa Phát là cơ sở tại Lâm Đồng, chuyên về gạo, lúa và phụ phẩm lúa gạo. Cơ sở nhận xay xát và đóng bao theo quy cách, phù hợp với nhu cầu của đại lý, quán ăn và bếp ăn."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000023",
+      "combinedMockRegistration": "MOCK-REG-000023",
+      "productionArea": "Khu sản xuất mẫu 03-03 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/ba/Rice_grains_%28IRRI%29.jpg/960px-Rice_grains_%28IRRI%29.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/13/0378jfLandscape_paddy_fields_grasslands_Farm_Roads_Bridge_Creek_Irrigation_Bustos_Bulacanfvf_03.jpg/960px-0378jfLandscape_paddy_fields_grasslands_Farm_Roads_Bridge_Creek_Irrigation_Bustos_Bulacanfvf_03.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND024",
+    "email": "vendor024@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "INDIVIDUAL_PRODUCER",
+      "legalName": "Vũ Minh Phúc",
+      "displayName": "[DEMO] Cà Phê Hòa Phát",
+      "businessAddress": "Lô 024, đường Nông Sản Mẫu, khu sản xuất giả lập 03-04, Lâm Đồng",
+      "province": "Lâm Đồng",
+      "representativeName": "Vũ Minh Phúc",
+      "representativePosition": null,
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Cà Phê Hòa Phát là cơ sở tại Lâm Đồng, chuyên về cà phê nhân và cà phê rang xay. Khách có thể chọn cà phê nhân hoặc cà phê rang xay, đồng thời trao đổi về mức rang và cách đóng gói phù hợp."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000024",
+      "combinedMockRegistration": null,
+      "productionArea": "Khu sản xuất mẫu 03-04 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dc/From_coffee_bean_to_instant_coffee_01.jpg/960px-From_coffee_bean_to_instant_coffee_01.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4d/0396jfLandscape_paddy_fields_grasslands_Farm_Roads_Bridge_Creek_Irrigation_Bustos_Bulacanfvf_08.jpg/960px-0396jfLandscape_paddy_fields_grasslands_Farm_Roads_Bridge_Creek_Irrigation_Bustos_Bulacanfvf_08.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND025",
+    "email": "vendor025@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "COOPERATIVE",
+      "legalName": "Hợp tác xã Nông nghiệp Đồi Chè Hòa Phát",
+      "displayName": "[DEMO] Đồi Chè Hòa Phát",
+      "businessAddress": "Lô 025, đường Nông Sản Mẫu, khu sản xuất giả lập 03-05, Lâm Đồng",
+      "province": "Lâm Đồng",
+      "representativeName": "Đặng Văn An",
+      "representativePosition": "Giám đốc hợp tác xã",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Đồi Chè Hòa Phát là cơ sở tại Lâm Đồng, chuyên về chè xanh, chè khô và trà thảo mộc. Sản phẩm có nhiều lựa chọn cho nhu cầu pha uống hằng ngày, làm quà hoặc phục vụ tại quán."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000025",
+      "combinedMockRegistration": "MOCK-REG-000025",
+      "productionArea": "Khu sản xuất mẫu 03-05 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c9/Green_tea_leaves_and_a_cloudy_sky_03.jpg/960px-Green_tea_leaves_and_a_cloudy_sky_03.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/61/0410jfLandscape_paddy_fields_grasslands_Farm_Roads_Bridge_Creek_Irrigation_Bustos_Bulacanfvf_06.jpg/960px-0410jfLandscape_paddy_fields_grasslands_Farm_Roads_Bridge_Creek_Irrigation_Bustos_Bulacanfvf_06.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND026",
+    "email": "vendor026@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "ENTERPRISE",
+      "legalName": "Công ty TNHH Nông sản Gia Vị Hòa Phát",
+      "displayName": "[DEMO] Gia Vị Hòa Phát",
+      "businessAddress": "Lô 026, đường Nông Sản Mẫu, khu sản xuất giả lập 03-06, Lâm Đồng",
+      "province": "Lâm Đồng",
+      "representativeName": "Bùi Thị Bình",
+      "representativePosition": "Giám đốc",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Gia Vị Hòa Phát là cơ sở tại Lâm Đồng, chuyên về hồ tiêu, quế, hồi và gừng. Các loại gia vị được cung cấp ở dạng tươi hoặc khô tùy mặt hàng, thuận tiện cho chế biến và kinh doanh thực phẩm."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000026",
+      "combinedMockRegistration": "MOCK-REG-000026",
+      "productionArea": "Khu sản xuất mẫu 03-06 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bd/My_kitchen_spices_-_Oregano%2C_garlic%2C_sweet_paprika%2C_parsley%2C_fennel%2C_black_pepper%2C_nutmeg%2C_basil%2C_chili_pepper.jpg/960px-My_kitchen_spices_-_Oregano%2C_garlic%2C_sweet_paprika%2C_parsley%2C_fennel%2C_black_pepper%2C_nutmeg%2C_basil%2C_chili_pepper.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b1/East_Lothian_Landscape_%2C_Out_In_The_Fields_Near_Wester_Broomhouse_Farm_Cottages_-_geograph.org.uk_-_2023971.jpg/960px-East_Lothian_Landscape_%2C_Out_In_The_Fields_Near_Wester_Broomhouse_Farm_Cottages_-_geograph.org.uk_-_2023971.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND027",
+    "email": "vendor027@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "HOUSEHOLD_BUSINESS",
+      "legalName": "Hộ kinh doanh Hạt Lành Hòa Phát",
+      "displayName": "[DEMO] Hạt Lành Hòa Phát",
+      "businessAddress": "Lô 027, đường Nông Sản Mẫu, khu sản xuất giả lập 03-07, Lâm Đồng",
+      "province": "Lâm Đồng",
+      "representativeName": "Đỗ Minh Châu",
+      "representativePosition": "Chủ hộ kinh doanh",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Hạt Lành Hòa Phát là cơ sở tại Lâm Đồng, chuyên về hạt điều, đậu và mè. Hạt và đậu được phân loại, đóng gói theo lượng đặt, phù hợp để chế biến món ăn hoặc bán lẻ."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000027",
+      "combinedMockRegistration": "MOCK-REG-000027",
+      "productionArea": "Khu sản xuất mẫu 03-07 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/31/Cashew_Nuts_%2848095227868%29.jpg/960px-Cashew_Nuts_%2848095227868%29.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4c/Greenhouse_cultivation_%28JOKAMT2Kas09-1%29.tif/lossy-page1-960px-Greenhouse_cultivation_%28JOKAMT2Kas09-1%29.tif.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND028",
+    "email": "vendor028@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "INDIVIDUAL_PRODUCER",
+      "legalName": "Hồ Quốc Dũng",
+      "displayName": "[DEMO] Nấm Sạch Hòa Phát",
+      "businessAddress": "Lô 028, đường Nông Sản Mẫu, khu sản xuất giả lập 03-08, Lâm Đồng",
+      "province": "Lâm Đồng",
+      "representativeName": "Hồ Quốc Dũng",
+      "representativePosition": null,
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Nấm Sạch Hòa Phát là cơ sở tại Lâm Đồng, chuyên về nấm bào ngư, nấm rơm và nấm linh chi. Cơ sở cung cấp nấm tươi và nấm khô tùy loại; khách có thể trao đổi lịch nhận hàng để chủ động việc chế biến."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000028",
+      "combinedMockRegistration": null,
+      "productionArea": "Khu sản xuất mẫu 03-08 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/44/Edible_fungi_in_basket_2009_G1.jpg/960px-Edible_fungi_in_basket_2009_G1.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/Greenhouse_interior_-_Food_and_Agriculture_Museum_-_Setagaya%2C_Tokyo%2C_Japan_-_DSC09846.jpg/960px-Greenhouse_interior_-_Food_and_Agriculture_Museum_-_Setagaya%2C_Tokyo%2C_Japan_-_DSC09846.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND029",
+    "email": "vendor029@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "COOPERATIVE",
+      "legalName": "Hợp tác xã Nông nghiệp Củ Ngọt Hòa Phát",
+      "displayName": "[DEMO] Củ Ngọt Hòa Phát",
+      "businessAddress": "Lô 029, đường Nông Sản Mẫu, khu sản xuất giả lập 03-09, Lâm Đồng",
+      "province": "Lâm Đồng",
+      "representativeName": "Nguyễn Thu Hà",
+      "representativePosition": "Giám đốc hợp tác xã",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Củ Ngọt Hòa Phát là cơ sở tại Lâm Đồng, chuyên về khoai lang, khoai tây và sắn. Các loại củ được làm sạch và phân cỡ theo yêu cầu, phục vụ nhu cầu bán lẻ, nấu ăn và chế biến."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000029",
+      "combinedMockRegistration": "MOCK-REG-000029",
+      "productionArea": "Khu sản xuất mẫu 03-09 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Tubers_of_dioscorea_bulbifera.jpg/960px-Tubers_of_dioscorea_bulbifera.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f2/Franklin-County-farm-fields-tn1.jpg/960px-Franklin-County-farm-fields-tn1.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND030",
+    "email": "vendor030@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "ENTERPRISE",
+      "legalName": "Công ty TNHH Nông sản Vườn Hoa Hòa Phát",
+      "displayName": "[DEMO] Vườn Hoa Hòa Phát",
+      "businessAddress": "Lô 030, đường Nông Sản Mẫu, khu sản xuất giả lập 03-10, Lâm Đồng",
+      "province": "Lâm Đồng",
+      "representativeName": "Trần Đức Huy",
+      "representativePosition": "Giám đốc",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Vườn Hoa Hòa Phát là cơ sở tại Lâm Đồng, chuyên về hoa cắt cành, cây giống và cây cảnh. Khách có thể lựa chọn hoa, cây giống hoặc cây cảnh theo mùa và trao đổi cách đóng gói phù hợp khi vận chuyển."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000030",
+      "combinedMockRegistration": "MOCK-REG-000030",
+      "productionArea": "Khu sản xuất mẫu 03-10 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6f/Flower_nursery_at_Company_Garden_in_Mussoorie_05.jpg/960px-Flower_nursery_at_Company_Garden_in_Mussoorie_05.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b0/Large_greenhouse%2C_Fen_Drayton_-_geograph.org.uk_-_2827410.jpg/960px-Large_greenhouse%2C_Fen_Drayton_-_geograph.org.uk_-_2827410.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND031",
+    "email": "vendor031@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "HOUSEHOLD_BUSINESS",
+      "legalName": "Hộ kinh doanh Rau Xanh Tân Phú",
+      "displayName": "[DEMO] Rau Xanh Tân Phú",
+      "businessAddress": "Lô 031, đường Nông Sản Mẫu, khu sản xuất giả lập 04-01, Đắk Lắk",
+      "province": "Đắk Lắk",
+      "representativeName": "Phạm Minh Phúc",
+      "representativePosition": "Chủ hộ kinh doanh",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Các mặt hàng chính của Rau Xanh Tân Phú gồm rau ăn lá, rau gia vị và rau củ. Cơ sở hoạt động tại Đắk Lắk. Rau được lựa chọn theo mùa, có thể sơ chế và đóng gói theo nhu cầu của cửa hàng, quán ăn hoặc bếp gia đình."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000031",
+      "combinedMockRegistration": "MOCK-REG-000031",
+      "productionArea": "Khu sản xuất mẫu 04-01 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/04/2830Manual_harvesting_of_vegetables_in_the_Philippines_47.jpg/960px-2830Manual_harvesting_of_vegetables_in_the_Philippines_47.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5b/Photo_Greenhouse_made_with_plastic_materials_1966_-_Touring_Club_Italiano_1.3307.jpg/960px-Photo_Greenhouse_made_with_plastic_materials_1966_-_Touring_Club_Italiano_1.3307.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND032",
+    "email": "vendor032@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "INDIVIDUAL_PRODUCER",
+      "legalName": "Hoàng Văn An",
+      "displayName": "[DEMO] Vườn Quả Tân Phú",
+      "businessAddress": "Lô 032, đường Nông Sản Mẫu, khu sản xuất giả lập 04-02, Đắk Lắk",
+      "province": "Đắk Lắk",
+      "representativeName": "Hoàng Văn An",
+      "representativePosition": null,
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Các mặt hàng chính của Vườn Quả Tân Phú gồm trái cây nhiệt đới và trái cây theo mùa. Cơ sở hoạt động tại Đắk Lắk. Trái cây được phân loại theo kích cỡ và độ chín để khách dễ chọn cho nhu cầu ăn tươi, làm quà hoặc kinh doanh."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000032",
+      "combinedMockRegistration": null,
+      "productionArea": "Khu sản xuất mẫu 04-02 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f1/Fresh_fruits_for_sale_at_a_local_stall_in_Uganda.jpg/960px-Fresh_fruits_for_sale_at_a_local_stall_in_Uganda.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5a/Corn_in_Agricultural_Research_Greenhouse.jpg/960px-Corn_in_Agricultural_Research_Greenhouse.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND033",
+    "email": "vendor033@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "COOPERATIVE",
+      "legalName": "Hợp tác xã Nông nghiệp Lúa Vàng Tân Phú",
+      "displayName": "[DEMO] Lúa Vàng Tân Phú",
+      "businessAddress": "Lô 033, đường Nông Sản Mẫu, khu sản xuất giả lập 04-03, Đắk Lắk",
+      "province": "Đắk Lắk",
+      "representativeName": "Vũ Thị Bình",
+      "representativePosition": "Giám đốc hợp tác xã",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Các mặt hàng chính của Lúa Vàng Tân Phú gồm gạo, lúa và phụ phẩm lúa gạo. Cơ sở hoạt động tại Đắk Lắk. Cơ sở nhận xay xát và đóng bao theo quy cách, phù hợp với nhu cầu của đại lý, quán ăn và bếp ăn."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000033",
+      "combinedMockRegistration": "MOCK-REG-000033",
+      "productionArea": "Khu sản xuất mẫu 04-03 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/29/Short-grain_rice_%28japonica%29.jpg/960px-Short-grain_rice_%28japonica%29.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/Greenhouse_Complex%2C_FP%2C_UPM_%28221031-1201%29.jpg/960px-Greenhouse_Complex%2C_FP%2C_UPM_%28221031-1201%29.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND034",
+    "email": "vendor034@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "ENTERPRISE",
+      "legalName": "Công ty TNHH Nông sản Cà Phê Tân Phú",
+      "displayName": "[DEMO] Cà Phê Tân Phú",
+      "businessAddress": "Lô 034, đường Nông Sản Mẫu, khu sản xuất giả lập 04-04, Đắk Lắk",
+      "province": "Đắk Lắk",
+      "representativeName": "Đặng Minh Châu",
+      "representativePosition": "Giám đốc",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Các mặt hàng chính của Cà Phê Tân Phú gồm cà phê nhân và cà phê rang xay. Cơ sở hoạt động tại Đắk Lắk. Khách có thể chọn cà phê nhân hoặc cà phê rang xay, đồng thời trao đổi về mức rang và cách đóng gói phù hợp."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000034",
+      "combinedMockRegistration": "MOCK-REG-000034",
+      "productionArea": "Khu sản xuất mẫu 04-04 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c5/Roasted_coffee_beans.jpg/960px-Roasted_coffee_beans.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ac/Greenhouse_at_Plumpton_College_-_geograph.org.uk_-_1767892.jpg/960px-Greenhouse_at_Plumpton_College_-_geograph.org.uk_-_1767892.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND035",
+    "email": "vendor035@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "HOUSEHOLD_BUSINESS",
+      "legalName": "Hộ kinh doanh Đồi Chè Tân Phú",
+      "displayName": "[DEMO] Đồi Chè Tân Phú",
+      "businessAddress": "Lô 035, đường Nông Sản Mẫu, khu sản xuất giả lập 04-05, Đắk Lắk",
+      "province": "Đắk Lắk",
+      "representativeName": "Bùi Quốc Dũng",
+      "representativePosition": "Chủ hộ kinh doanh",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Các mặt hàng chính của Đồi Chè Tân Phú gồm chè xanh, chè khô và trà thảo mộc. Cơ sở hoạt động tại Đắk Lắk. Sản phẩm có nhiều lựa chọn cho nhu cầu pha uống hằng ngày, làm quà hoặc phục vụ tại quán."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000035",
+      "combinedMockRegistration": "MOCK-REG-000035",
+      "productionArea": "Khu sản xuất mẫu 04-05 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bf/Tea_leaves_in_Bandung_plantation.jpg/960px-Tea_leaves_in_Bandung_plantation.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/38/Greenhouse_interior_-_Food_and_Agriculture_Museum_-_Setagaya%2C_Tokyo%2C_Japan_-_DSC09840.jpg/960px-Greenhouse_interior_-_Food_and_Agriculture_Museum_-_Setagaya%2C_Tokyo%2C_Japan_-_DSC09840.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND036",
+    "email": "vendor036@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "INDIVIDUAL_PRODUCER",
+      "legalName": "Đỗ Thu Hà",
+      "displayName": "[DEMO] Gia Vị Tân Phú",
+      "businessAddress": "Lô 036, đường Nông Sản Mẫu, khu sản xuất giả lập 04-06, Đắk Lắk",
+      "province": "Đắk Lắk",
+      "representativeName": "Đỗ Thu Hà",
+      "representativePosition": null,
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Các mặt hàng chính của Gia Vị Tân Phú gồm hồ tiêu, quế, hồi và gừng. Cơ sở hoạt động tại Đắk Lắk. Các loại gia vị được cung cấp ở dạng tươi hoặc khô tùy mặt hàng, thuận tiện cho chế biến và kinh doanh thực phẩm."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000036",
+      "combinedMockRegistration": null,
+      "productionArea": "Khu sản xuất mẫu 04-06 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0b/Green_pepper_drupe.jpg/960px-Green_pepper_drupe.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/09/Large_greenhouse%2C_Fen_Drayton_-_geograph.org.uk_-_2826161.jpg/960px-Large_greenhouse%2C_Fen_Drayton_-_geograph.org.uk_-_2826161.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND037",
+    "email": "vendor037@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "COOPERATIVE",
+      "legalName": "Hợp tác xã Nông nghiệp Hạt Lành Tân Phú",
+      "displayName": "[DEMO] Hạt Lành Tân Phú",
+      "businessAddress": "Lô 037, đường Nông Sản Mẫu, khu sản xuất giả lập 04-07, Đắk Lắk",
+      "province": "Đắk Lắk",
+      "representativeName": "Hồ Đức Huy",
+      "representativePosition": "Giám đốc hợp tác xã",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Các mặt hàng chính của Hạt Lành Tân Phú gồm hạt điều, đậu và mè. Cơ sở hoạt động tại Đắk Lắk. Hạt và đậu được phân loại, đóng gói theo lượng đặt, phù hợp để chế biến món ăn hoặc bán lẻ."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000037",
+      "combinedMockRegistration": "MOCK-REG-000037",
+      "productionArea": "Khu sản xuất mẫu 04-07 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/Cashew_nuts_in_West_Bengal_of_India.jpg/960px-Cashew_nuts_in_West_Bengal_of_India.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/be/Photo_Greenhouse_made_with_plastic_materials_1966_-_Touring_Club_Italiano_1.3306.jpg/960px-Photo_Greenhouse_made_with_plastic_materials_1966_-_Touring_Club_Italiano_1.3306.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND038",
+    "email": "vendor038@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "ENTERPRISE",
+      "legalName": "Công ty TNHH Nông sản Nấm Sạch Tân Phú",
+      "displayName": "[DEMO] Nấm Sạch Tân Phú",
+      "businessAddress": "Lô 038, đường Nông Sản Mẫu, khu sản xuất giả lập 04-08, Đắk Lắk",
+      "province": "Đắk Lắk",
+      "representativeName": "Nguyễn Ngọc Lan",
+      "representativePosition": "Giám đốc",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Các mặt hàng chính của Nấm Sạch Tân Phú gồm nấm bào ngư, nấm rơm và nấm linh chi. Cơ sở hoạt động tại Đắk Lắk. Cơ sở cung cấp nấm tươi và nấm khô tùy loại; khách có thể trao đổi lịch nhận hàng để chủ động việc chế biến."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000038",
+      "combinedMockRegistration": "MOCK-REG-000038",
+      "productionArea": "Khu sản xuất mẫu 04-08 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/26/Edible_fungi_in_basket_2012_G1.jpg/960px-Edible_fungi_in_basket_2012_G1.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b1/Small_greenhouse_with_grapevines_escaping.jpg/960px-Small_greenhouse_with_grapevines_escaping.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND039",
+    "email": "vendor039@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "HOUSEHOLD_BUSINESS",
+      "legalName": "Hộ kinh doanh Củ Ngọt Tân Phú",
+      "displayName": "[DEMO] Củ Ngọt Tân Phú",
+      "businessAddress": "Lô 039, đường Nông Sản Mẫu, khu sản xuất giả lập 04-09, Đắk Lắk",
+      "province": "Đắk Lắk",
+      "representativeName": "Trần Thanh Nam",
+      "representativePosition": "Chủ hộ kinh doanh",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Các mặt hàng chính của Củ Ngọt Tân Phú gồm khoai lang, khoai tây và sắn. Cơ sở hoạt động tại Đắk Lắk. Các loại củ được làm sạch và phân cỡ theo yêu cầu, phục vụ nhu cầu bán lẻ, nấu ăn và chế biến."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000039",
+      "combinedMockRegistration": "MOCK-REG-000039",
+      "productionArea": "Khu sản xuất mẫu 04-09 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6e/Potato_tubers_in_pail.jpg/960px-Potato_tubers_in_pail.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d1/Tomato_Greenhouse_in_a_Libyan_Farm.jpg/960px-Tomato_Greenhouse_in_a_Libyan_Farm.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND040",
+    "email": "vendor040@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "INDIVIDUAL_PRODUCER",
+      "legalName": "Lê Bảo Ngọc",
+      "displayName": "[DEMO] Vườn Hoa Tân Phú",
+      "businessAddress": "Lô 040, đường Nông Sản Mẫu, khu sản xuất giả lập 04-10, Đắk Lắk",
+      "province": "Đắk Lắk",
+      "representativeName": "Lê Bảo Ngọc",
+      "representativePosition": null,
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Các mặt hàng chính của Vườn Hoa Tân Phú gồm hoa cắt cành, cây giống và cây cảnh. Cơ sở hoạt động tại Đắk Lắk. Khách có thể lựa chọn hoa, cây giống hoặc cây cảnh theo mùa và trao đổi cách đóng gói phù hợp khi vận chuyển."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000040",
+      "combinedMockRegistration": null,
+      "productionArea": "Khu sản xuất mẫu 04-10 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c8/Flower_nursery_at_Company_Garden_in_Mussoorie_25.jpg/960px-Flower_nursery_at_Company_Garden_in_Mussoorie_25.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b2/Diddly_Squat_Farm_Shop_-_geograph.org.uk_-_7504583.jpg/960px-Diddly_Squat_Farm_Shop_-_geograph.org.uk_-_7504583.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND041",
+    "email": "vendor041@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "COOPERATIVE",
+      "legalName": "Hợp tác xã Nông nghiệp Rau Xanh Phú An",
+      "displayName": "[DEMO] Rau Xanh Phú An",
+      "businessAddress": "Lô 041, đường Nông Sản Mẫu, khu sản xuất giả lập 05-01, Cần Thơ",
+      "province": "Cần Thơ",
+      "representativeName": "Hoàng Minh Châu",
+      "representativePosition": "Giám đốc hợp tác xã",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Rau Xanh Phú An mang đến các lựa chọn về rau ăn lá, rau gia vị và rau củ cho khách hàng tại Cần Thơ và các khu vực lân cận. Rau được lựa chọn theo mùa, có thể sơ chế và đóng gói theo nhu cầu của cửa hàng, quán ăn hoặc bếp gia đình."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000041",
+      "combinedMockRegistration": "MOCK-REG-000041",
+      "productionArea": "Khu sản xuất mẫu 05-01 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/36/2830Manual_harvesting_of_vegetables_in_the_Philippines_58.jpg/960px-2830Manual_harvesting_of_vegetables_in_the_Philippines_58.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f7/Gonalston_Farm_Shop_-_geograph.org.uk_-_6826101.jpg/960px-Gonalston_Farm_Shop_-_geograph.org.uk_-_6826101.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND042",
+    "email": "vendor042@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "ENTERPRISE",
+      "legalName": "Công ty TNHH Nông sản Vườn Quả Phú An",
+      "displayName": "[DEMO] Vườn Quả Phú An",
+      "businessAddress": "Lô 042, đường Nông Sản Mẫu, khu sản xuất giả lập 05-02, Cần Thơ",
+      "province": "Cần Thơ",
+      "representativeName": "Vũ Quốc Dũng",
+      "representativePosition": "Giám đốc",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Vườn Quả Phú An mang đến các lựa chọn về trái cây nhiệt đới và trái cây theo mùa cho khách hàng tại Cần Thơ và các khu vực lân cận. Trái cây được phân loại theo kích cỡ và độ chín để khách dễ chọn cho nhu cầu ăn tươi, làm quà hoặc kinh doanh."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000042",
+      "combinedMockRegistration": "MOCK-REG-000042",
+      "productionArea": "Khu sản xuất mẫu 05-02 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bc/Fresh_fruits_in_local_market.jpg/960px-Fresh_fruits_in_local_market.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4e/Eastington_Farm_Shop%2C_Gloucestershire_-_geograph.org.uk_-_6935263.jpg/960px-Eastington_Farm_Shop%2C_Gloucestershire_-_geograph.org.uk_-_6935263.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND043",
+    "email": "vendor043@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "HOUSEHOLD_BUSINESS",
+      "legalName": "Hộ kinh doanh Lúa Vàng Phú An",
+      "displayName": "[DEMO] Lúa Vàng Phú An",
+      "businessAddress": "Lô 043, đường Nông Sản Mẫu, khu sản xuất giả lập 05-03, Cần Thơ",
+      "province": "Cần Thơ",
+      "representativeName": "Đặng Thu Hà",
+      "representativePosition": "Chủ hộ kinh doanh",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Lúa Vàng Phú An mang đến các lựa chọn về gạo, lúa và phụ phẩm lúa gạo cho khách hàng tại Cần Thơ và các khu vực lân cận. Cơ sở nhận xay xát và đóng bao theo quy cách, phù hợp với nhu cầu của đại lý, quán ăn và bếp ăn."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000043",
+      "combinedMockRegistration": "MOCK-REG-000043",
+      "productionArea": "Khu sản xuất mẫu 05-03 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e9/U.S._long_grain_rice_K7577-1.jpg/960px-U.S._long_grain_rice_K7577-1.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0e/Peterley_Manor_Farm_Shop_-_geograph.org.uk_-_6523187.jpg/960px-Peterley_Manor_Farm_Shop_-_geograph.org.uk_-_6523187.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND044",
+    "email": "vendor044@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "INDIVIDUAL_PRODUCER",
+      "legalName": "Bùi Đức Huy",
+      "displayName": "[DEMO] Cà Phê Phú An",
+      "businessAddress": "Lô 044, đường Nông Sản Mẫu, khu sản xuất giả lập 05-04, Cần Thơ",
+      "province": "Cần Thơ",
+      "representativeName": "Bùi Đức Huy",
+      "representativePosition": null,
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Cà Phê Phú An mang đến các lựa chọn về cà phê nhân và cà phê rang xay cho khách hàng tại Cần Thơ và các khu vực lân cận. Khách có thể chọn cà phê nhân hoặc cà phê rang xay, đồng thời trao đổi về mức rang và cách đóng gói phù hợp."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000044",
+      "combinedMockRegistration": null,
+      "productionArea": "Khu sản xuất mẫu 05-04 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/da/Roasted_coffee_beans_in_white_bowl.png/960px-Roasted_coffee_beans_in_white_bowl.png",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/74/Stockbrook_Farm_Shop_and_Nursery_-_geograph.org.uk_-_6860163.jpg/960px-Stockbrook_Farm_Shop_and_Nursery_-_geograph.org.uk_-_6860163.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND045",
+    "email": "vendor045@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "COOPERATIVE",
+      "legalName": "Hợp tác xã Nông nghiệp Đồi Chè Phú An",
+      "displayName": "[DEMO] Đồi Chè Phú An",
+      "businessAddress": "Lô 045, đường Nông Sản Mẫu, khu sản xuất giả lập 05-05, Cần Thơ",
+      "province": "Cần Thơ",
+      "representativeName": "Đỗ Ngọc Lan",
+      "representativePosition": "Giám đốc hợp tác xã",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Đồi Chè Phú An mang đến các lựa chọn về chè xanh, chè khô và trà thảo mộc cho khách hàng tại Cần Thơ và các khu vực lân cận. Sản phẩm có nhiều lựa chọn cho nhu cầu pha uống hằng ngày, làm quà hoặc phục vụ tại quán."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000045",
+      "combinedMockRegistration": "MOCK-REG-000045",
+      "productionArea": "Khu sản xuất mẫu 05-05 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Zhu-Ye-Qing-Tea-03.jpg/960px-Zhu-Ye-Qing-Tea-03.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f9/0378jfLandscape_paddy_fields_grasslands_Farm_Roads_Bridge_Creek_Irrigation_Bustos_Bulacanfvf_11.jpg/960px-0378jfLandscape_paddy_fields_grasslands_Farm_Roads_Bridge_Creek_Irrigation_Bustos_Bulacanfvf_11.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND046",
+    "email": "vendor046@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "ENTERPRISE",
+      "legalName": "Công ty TNHH Nông sản Gia Vị Phú An",
+      "displayName": "[DEMO] Gia Vị Phú An",
+      "businessAddress": "Lô 046, đường Nông Sản Mẫu, khu sản xuất giả lập 05-06, Cần Thơ",
+      "province": "Cần Thơ",
+      "representativeName": "Hồ Thanh Nam",
+      "representativePosition": "Giám đốc",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Gia Vị Phú An mang đến các lựa chọn về hồ tiêu, quế, hồi và gừng cho khách hàng tại Cần Thơ và các khu vực lân cận. Các loại gia vị được cung cấp ở dạng tươi hoặc khô tùy mặt hàng, thuận tiện cho chế biến và kinh doanh thực phẩm."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000046",
+      "combinedMockRegistration": "MOCK-REG-000046",
+      "productionArea": "Khu sản xuất mẫu 05-06 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a5/Ata_todo_%28Pepper%29.jpg/960px-Ata_todo_%28Pepper%29.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ce/0396jfLandscape_paddy_fields_grasslands_Farm_Roads_Bridge_Creek_Irrigation_Bustos_Bulacanfvf_13.jpg/960px-0396jfLandscape_paddy_fields_grasslands_Farm_Roads_Bridge_Creek_Irrigation_Bustos_Bulacanfvf_13.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND047",
+    "email": "vendor047@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "HOUSEHOLD_BUSINESS",
+      "legalName": "Hộ kinh doanh Hạt Lành Phú An",
+      "displayName": "[DEMO] Hạt Lành Phú An",
+      "businessAddress": "Lô 047, đường Nông Sản Mẫu, khu sản xuất giả lập 05-07, Cần Thơ",
+      "province": "Cần Thơ",
+      "representativeName": "Nguyễn Bảo Ngọc",
+      "representativePosition": "Chủ hộ kinh doanh",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Hạt Lành Phú An mang đến các lựa chọn về hạt điều, đậu và mè cho khách hàng tại Cần Thơ và các khu vực lân cận. Hạt và đậu được phân loại, đóng gói theo lượng đặt, phù hợp để chế biến món ăn hoặc bán lẻ."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000047",
+      "combinedMockRegistration": "MOCK-REG-000047",
+      "productionArea": "Khu sản xuất mẫu 05-07 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Young_cashew_nuts.jpg/960px-Young_cashew_nuts.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e8/Knitsley_Farm_Shop_and_Granary_Cafe_-_geograph.org.uk_-_8123786.jpg/960px-Knitsley_Farm_Shop_and_Granary_Cafe_-_geograph.org.uk_-_8123786.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND048",
+    "email": "vendor048@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "INDIVIDUAL_PRODUCER",
+      "legalName": "Trần Minh Phúc",
+      "displayName": "[DEMO] Nấm Sạch Phú An",
+      "businessAddress": "Lô 048, đường Nông Sản Mẫu, khu sản xuất giả lập 05-08, Cần Thơ",
+      "province": "Cần Thơ",
+      "representativeName": "Trần Minh Phúc",
+      "representativePosition": null,
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Nấm Sạch Phú An mang đến các lựa chọn về nấm bào ngư, nấm rơm và nấm linh chi cho khách hàng tại Cần Thơ và các khu vực lân cận. Cơ sở cung cấp nấm tươi và nấm khô tùy loại; khách có thể trao đổi lịch nhận hàng để chủ động việc chế biến."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000048",
+      "combinedMockRegistration": null,
+      "productionArea": "Khu sản xuất mẫu 05-08 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1b/Edible_fungi_in_basket_2019_G2.jpg/960px-Edible_fungi_in_basket_2019_G2.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d1/Maxey%27s_Farm_Shop_-_geograph.org.uk_-_5465009.jpg/960px-Maxey%27s_Farm_Shop_-_geograph.org.uk_-_5465009.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND049",
+    "email": "vendor049@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "COOPERATIVE",
+      "legalName": "Hợp tác xã Nông nghiệp Củ Ngọt Phú An",
+      "displayName": "[DEMO] Củ Ngọt Phú An",
+      "businessAddress": "Lô 049, đường Nông Sản Mẫu, khu sản xuất giả lập 05-09, Cần Thơ",
+      "province": "Cần Thơ",
+      "representativeName": "Lê Văn An",
+      "representativePosition": "Giám đốc hợp tác xã",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Củ Ngọt Phú An mang đến các lựa chọn về khoai lang, khoai tây và sắn cho khách hàng tại Cần Thơ và các khu vực lân cận. Các loại củ được làm sạch và phân cỡ theo yêu cầu, phục vụ nhu cầu bán lẻ, nấu ăn và chế biến."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000049",
+      "combinedMockRegistration": "MOCK-REG-000049",
+      "productionArea": "Khu sản xuất mẫu 05-09 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8c/Sweet_potato_in_Nigeria.jpg/960px-Sweet_potato_in_Nigeria.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1f/Farm_landscape_near_Rajshahi.png/960px-Farm_landscape_near_Rajshahi.png",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  },
+  {
+    "sourceVendorId": "VND050",
+    "email": "vendor050@example.com",
+    "synthetic": true,
+    "environment": "DEVELOPMENT_ONLY",
+    "accountStatus": "ONBOARDING_REQUIRED",
+    "onboardingStatus": "DRAFT",
+    "sellingEligible": false,
+    "applicationDraft": {
+      "businessType": "ENTERPRISE",
+      "legalName": "Công ty TNHH Nông sản Vườn Hoa Phú An",
+      "displayName": "[DEMO] Vườn Hoa Phú An",
+      "businessAddress": "Lô 050, đường Nông Sản Mẫu, khu sản xuất giả lập 05-10, Cần Thơ",
+      "province": "Cần Thơ",
+      "representativeName": "Phạm Thị Bình",
+      "representativePosition": "Giám đốc",
+      "businessDescription": "[Dữ liệu giả lập, chưa xác minh] Vườn Hoa Phú An mang đến các lựa chọn về hoa cắt cành, cây giống và cây cảnh cho khách hàng tại Cần Thơ và các khu vực lân cận. Khách có thể lựa chọn hoa, cây giống hoặc cây cảnh theo mùa và trao đổi cách đóng gói phù hợp khi vận chuyển."
+    },
+    "missingBeforeSubmission": [
+      "contactPhone",
+      "district",
+      "requiredDocuments",
+      "registrationNumber",
+      "taxCode"
+    ],
+    "sourceOnly": {
+      "invalidPhone": "0000000050",
+      "combinedMockRegistration": "MOCK-REG-000050",
+      "productionArea": "Khu sản xuất mẫu 05-10 (giả lập)"
+    },
+    "illustrations": {
+      "avatar": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/af/Nursery_selling_flower_plants_20250804_145026.jpg/960px-Nursery_selling_flower_plants_20250804_145026.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      },
+      "cover": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3a/Field_with_mixed_intercropping_of_oat_and_rye.jpg/960px-Field_with_mixed_intercropping_of_oat_and_rye.jpg",
+        "availability": "NOT_CHECKED",
+        "contentReview": "PENDING",
+        "licenseReview": "PENDING",
+        "usableForPublication": false
+      }
+    }
+  }
+]

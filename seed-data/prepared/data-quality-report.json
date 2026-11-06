@@ -1,0 +1,11 @@
+{
+  "synthetic": true,
+  "vendors": 50,
+  "products": 285,
+  "scenarios": 5,
+  "productionReady": false,
+  "databaseWrites": false,
+  "imageStatus": "UNVERIFIED_REFERENCES_EXCLUDED_FROM_IMPORT",
+  "onboardingStatus": "DRAFTS_WITH_EXPLICIT_MISSING_FIELDS",
+  "missingDataMustNotBeFabricated": true
+}

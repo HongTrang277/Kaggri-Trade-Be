@@ -55,7 +55,7 @@ async function bootstrap(): Promise<void> {
   app.enableShutdownHooks();
   const config = app.get(ConfigService);
   const port = Number(config.getOrThrow<string>('PORT'));
-  await app.listen(port);
+  await app.listen(port, config.get<string>('HOST') ?? '0.0.0.0');
 }
 
 void bootstrap();

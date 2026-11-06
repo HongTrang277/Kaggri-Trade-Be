@@ -53,6 +53,7 @@ export class AdminVendorReviewService {
     const application = await this.prisma.vendorApplication.findUnique({ where: { id: applicationId }, include: { vendor: { select: { userId: true } } } });
     if (!application) this.notFound();
     if (application.status === VendorApplicationStatus.APPROVED && dto.decision === ApplicationDecision.APPROVE) {
+      if (application.displayName) await this.prisma.vendorProfile.update({ where: { id: application.vendorId }, data: { displayName: application.displayName } });
       const agreement = await this.agreements.ensureAgreement(application.id, adminUserId);
       return { application, agreement, idempotent: true };
     }
@@ -68,7 +69,7 @@ export class AdminVendorReviewService {
       });
       if (transition.count !== 1) throw new AppException(ErrorCode.CONFLICT, 'Application was concurrently reviewed', HttpStatus.CONFLICT);
       await tx.vendorApplicationReview.create({ data: { applicationId, adminUserId, decision: dto.decision, previousStatus: application.status, newStatus: target, ...(dto.reason ? { reason: dto.reason.trim() } : {}), requestedDocumentTypes: dto.requestedDocumentTypes ?? [] } });
-      await tx.vendorProfile.update({ where: { id: application.vendorId }, data: { approvalStatus: target === VendorApplicationStatus.APPROVED ? VendorApprovalStatus.APPROVED : target === VendorApplicationStatus.REJECTED ? VendorApprovalStatus.REJECTED : VendorApprovalStatus.NOT_SUBMITTED } });
+      await tx.vendorProfile.update({ where: { id: application.vendorId }, data: { approvalStatus: target === VendorApplicationStatus.APPROVED ? VendorApprovalStatus.APPROVED : target === VendorApplicationStatus.REJECTED ? VendorApprovalStatus.REJECTED : VendorApprovalStatus.NOT_SUBMITTED, ...(target === VendorApplicationStatus.APPROVED && application.displayName ? { displayName: application.displayName } : {}) } });
       await tx.user.updateMany({ where: { id: application.vendor.userId, accountStatus: { not: AccountStatus.SUSPENDED } }, data: { accountStatus: target === VendorApplicationStatus.APPROVED ? AccountStatus.ACTIVE : AccountStatus.ONBOARDING_REQUIRED } });
       return tx.vendorApplication.findUniqueOrThrow({ where: { id: application.id } });
     });

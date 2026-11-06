@@ -19,6 +19,11 @@ const setup = (application: any = pending) => {
 };
 
 describe('AdminVendorReviewService', () => {
+  it('copies only the approved application display name to the public vendor profile', async () => {
+    const { service, tx } = setup({ ...pending, displayName: '[DEMO] Approved Farm' });
+    await service.decide('app', 'admin', { decision: ApplicationDecision.APPROVE });
+    expect(tx.vendorProfile.update).toHaveBeenCalledWith({ where: { id: 'vendor' }, data: { approvalStatus: 'APPROVED', displayName: '[DEMO] Approved Farm' } });
+  });
   it('never reactivates suspended accounts when approving an application', async () => {
     const { service, tx } = setup();
     await service.decide('app', 'admin', { decision: ApplicationDecision.APPROVE });
