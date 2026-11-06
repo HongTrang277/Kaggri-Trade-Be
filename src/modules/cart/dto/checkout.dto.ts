@@ -1,6 +1,18 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsArray, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength, ValidateNested } from 'class-validator';
+import {
+  IsArray,
+  IsEnum,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
 
 export class DeliveryAddressDto {
   @ApiProperty({ description: 'Họ và tên người nhận hàng', example: 'Nguyễn Văn A' })
@@ -63,3 +75,36 @@ export class CheckoutPreviewDto {
   @IsNotEmpty()
   deliveryAddress!: DeliveryAddressDto;
 }
+
+export enum QuoteFilterStatus {
+  ACTIVE = 'ACTIVE',
+  EXPIRED = 'EXPIRED',
+  CONSUMED = 'CONSUMED',
+}
+
+export class ListQuotesQueryDto {
+  @ApiPropertyOptional({
+    description: 'Lọc trạng thái báo giá: ACTIVE (chưa dùng & còn hạn), EXPIRED (chưa dùng & hết hạn), CONSUMED (đã dùng tạo đơn)',
+    enum: QuoteFilterStatus,
+    example: QuoteFilterStatus.ACTIVE,
+  })
+  @IsOptional()
+  @IsEnum(QuoteFilterStatus)
+  status?: QuoteFilterStatus;
+
+  @ApiPropertyOptional({ description: 'Trang hiện tại (bắt đầu từ 1)', default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number = 1;
+
+  @ApiPropertyOptional({ description: 'Số lượng bản ghi mỗi trang (tối đa 50)', default: 10 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  limit?: number = 10;
+}
+

@@ -26,6 +26,8 @@ export interface ContractQuoteItem {
   minimumOrderQuantitySnapshot: Prisma.Decimal;
   lineSubtotalVnd: number;
   availabilityAtPreview: CheckoutType;
+  sourceCartItemId?: string | null;
+  sourceCartItemUpdatedAt?: Date | null;
 }
 
 export interface ContractQuoteVendorGroup {
@@ -173,17 +175,21 @@ export class CheckoutQuoteContractService {
         );
       }
 
-      // Kiểm tra tồn kho khả dụng hiện hành
-      const onHand = product.inventory?.onHandQuantity ? Number(product.inventory.onHandQuantity) : 0;
-      const reserved = product.inventory?.reservedQuantity ? Number(product.inventory.reservedQuantity) : 0;
-      const available = Math.max(0, onHand - reserved);
-      const reqQty = Number(item.quantity);
+      // Kiểm tra tồn kho khả dụng hiện hành bằng Decimal chính xác
+      const onHandDec = product.inventory?.onHandQuantity
+        ? new Prisma.Decimal(product.inventory.onHandQuantity)
+        : new Prisma.Decimal(0);
+      const reservedDec = product.inventory?.reservedQuantity
+        ? new Prisma.Decimal(product.inventory.reservedQuantity)
+        : new Prisma.Decimal(0);
+      const availableDec = onHandDec.sub(reservedDec);
+      const reqQtyDec = new Prisma.Decimal(item.quantity);
 
       if (quote.checkoutType === CheckoutType.IN_STOCK) {
-        if (available < reqQty) {
+        if (availableDec.lt(reqQtyDec)) {
           throw new AppException(
             ErrorCode.INSUFFICIENT_STOCK,
-            `Sản phẩm "${item.productNameSnapshot}" không còn đủ tồn kho khả dụng (còn ${available}, yêu cầu ${reqQty})`,
+            `Sản phẩm "${item.productNameSnapshot}" không còn đủ tồn kho khả dụng (còn ${availableDec.gt(0) ? availableDec.toString() : '0'}, yêu cầu ${reqQtyDec.toString()})`,
             HttpStatus.CONFLICT,
           );
         }
@@ -257,6 +263,8 @@ export class CheckoutQuoteContractService {
           minimumOrderQuantitySnapshot: it.minimumOrderQuantitySnapshot,
           lineSubtotalVnd: Number(it.lineSubtotalVnd),
           availabilityAtPreview: it.availabilityAtPreview,
+          sourceCartItemId: it.sourceCartItemId ?? null,
+          sourceCartItemUpdatedAt: it.sourceCartItemUpdatedAt ?? null,
         })),
       })),
       items: (raw.items || []).map((it: any) => ({
@@ -273,6 +281,8 @@ export class CheckoutQuoteContractService {
         minimumOrderQuantitySnapshot: it.minimumOrderQuantitySnapshot,
         lineSubtotalVnd: Number(it.lineSubtotalVnd),
         availabilityAtPreview: it.availabilityAtPreview,
+        sourceCartItemId: it.sourceCartItemId ?? null,
+        sourceCartItemUpdatedAt: it.sourceCartItemUpdatedAt ?? null,
       })),
     };
   }

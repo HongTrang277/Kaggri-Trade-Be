@@ -35,6 +35,12 @@ export class QuoteItemResponseDto {
 
   @ApiProperty({ enum: CheckoutType, description: 'Trạng thái khả dụng tại thời điểm preview' })
   availabilityAtPreview!: CheckoutType;
+
+  @ApiProperty({ description: 'ID dòng giỏ hàng nguồn tại thời điểm preview', nullable: true, required: false })
+  sourceCartItemId?: string | null;
+
+  @ApiProperty({ description: 'Thời điểm cập nhật dòng giỏ hàng nguồn tại thời điểm preview (ISO string)', nullable: true, required: false })
+  sourceCartItemUpdatedAt?: string | null;
 }
 
 export class QuoteVendorGroupResponseDto {
@@ -108,3 +114,21 @@ export class CheckoutPreviewResponseDto {
   @ApiProperty({ description: 'Tổng số báo giá được sinh ra' })
   totalQuotes!: number;
 }
+
+export class CheckoutQuotePaginationResponseDto {
+  @ApiProperty({ type: [CheckoutQuoteResponseDto], description: 'Danh sách báo giá thanh toán' })
+  items!: CheckoutQuoteResponseDto[];
+
+  @ApiProperty({ description: 'Tổng số bản ghi thỏa mãn điều kiện lọc', example: 12 })
+  total!: number;
+
+  @ApiProperty({ description: 'Trang hiện tại', example: 1 })
+  page!: number;
+
+  @ApiProperty({ description: 'Số bản ghi trên mỗi trang', example: 10 })
+  limit!: number;
+
+  @ApiProperty({ description: 'Tổng số trang', example: 2 })
+  totalPages!: number;
+}
+

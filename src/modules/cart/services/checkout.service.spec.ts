@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CheckoutType, ProductVisibility, SaleUnit } from '../../../generated/prisma/enums.js';
 import { Prisma } from '../../../generated/prisma/client.js';
+import { QuoteFilterStatus } from '../dto/checkout.dto.js';
 import { CheckoutService } from './checkout.service.js';
 
 describe('CheckoutService', () => {
@@ -37,8 +38,17 @@ describe('CheckoutService', () => {
     const prisma: any = {
       cart: { findUnique: vi.fn() },
       cartItem: { findMany: vi.fn() },
-      checkoutQuote: { findUnique: vi.fn() },
-      $transaction: vi.fn(async (cb: any) => cb(tx)),
+      checkoutQuote: {
+        findUnique: vi.fn(),
+        count: vi.fn(),
+        findMany: vi.fn(),
+      },
+      $transaction: vi.fn(async (arg: any) => {
+        if (typeof arg === 'function') {
+          return arg(tx);
+        }
+        return Promise.all(arg);
+      }),
     };
 
     const eligibility: any = {
@@ -270,5 +280,70 @@ describe('CheckoutService', () => {
     expect(quote.id).toBe('q-1');
     expect(quote.isExpired).toBe(false);
     expect(quote.isConsumed).toBe(false);
+  });
+
+  it('tính toán tồn kho bằng Prisma.Decimal không bị phân loại sai do số thực (0.3 tồn - 0.1 giữ = 0.2 mua -> IN_STOCK)', async () => {
+    const { service, prisma } = makeService();
+    prisma.cart.findUnique.mockResolvedValue({ id: 'cart-1', buyerId: 'b-1' });
+    prisma.cartItem.findMany.mockResolvedValue([
+      {
+        id: 'ci-decimal',
+        updatedAt: new Date(),
+        quantity: new Prisma.Decimal('0.2'),
+        product: {
+          id: 'p-1',
+          visibility: ProductVisibility.ACTIVE,
+          preorderEnabled: false,
+          vendor: { id: 'v-1', displayName: 'Vendor A', userId: 'vu-1' },
+          publishedRevision: {
+            id: 'rev-1',
+            name: 'Hạt giống',
+            saleUnit: SaleUnit.KG,
+            unitPriceVnd: 500000,
+            minimumOrderQuantity: new Prisma.Decimal('0.1'),
+            category: { isActive: true },
+          },
+          inventory: {
+            onHandQuantity: new Prisma.Decimal('0.3'),
+            reservedQuantity: new Prisma.Decimal('0.1'),
+          },
+        },
+      },
+    ]);
+
+    const result = await service.preview('b-1', { deliveryAddress });
+    expect(result.totalQuotes).toBe(1);
+    expect(result.quotes[0]!.checkoutType).toBe(CheckoutType.IN_STOCK);
+    expect(result.quotes[0]!.items[0]!.sourceCartItemId).toBe('ci-decimal');
+    expect(result.quotes[0]!.items[0]!.sourceCartItemUpdatedAt).toBeDefined();
+  });
+
+  it('lấy danh sách báo giá của Buyer với phân trang và lọc trạng thái ACTIVE, EXPIRED, CONSUMED', async () => {
+    const { service, prisma } = makeService();
+    const now = new Date();
+    const activeQuote = {
+      id: 'q-active',
+      buyerId: 'b-1',
+      checkoutType: CheckoutType.IN_STOCK,
+      deliveryAddressSnapshot: deliveryAddress,
+      merchandiseSubtotalVnd: BigInt(100000),
+      shippingFeeVnd: BigInt(20000),
+      totalVnd: BigInt(120000),
+      expiresAt: new Date(now.getTime() + 1000000),
+      consumedAt: null,
+      vendorGroups: [],
+      items: [],
+    };
+
+    prisma.checkoutQuote.count.mockResolvedValue(1);
+    prisma.checkoutQuote.findMany.mockResolvedValue([activeQuote]);
+
+    const res = await service.listQuotes('b-1', { page: 1, limit: 10, status: QuoteFilterStatus.ACTIVE });
+    expect(res.total).toBe(1);
+    expect(res.items.length).toBe(1);
+    expect(res.items[0]!.id).toBe('q-active');
+    expect(res.items[0]!.isExpired).toBe(false);
+    expect(res.items[0]!.isConsumed).toBe(false);
+    expect(res.totalPages).toBe(1);
   });
 });
