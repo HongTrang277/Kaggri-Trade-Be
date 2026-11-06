@@ -31,7 +31,7 @@ Trong Swagger, dùng POST /api/v1/auth/login, lấy data.accessToken, bấm Auth
 - 9 danh mục sản phẩm active.
 - 1 Vendor đã đi qua API cập nhật hồ sơ → upload tài liệu → submit → Admin duyệt → nền tảng ký → Vendor ký; selling eligibility được kiểm tra bằng API.
 - 1 Buyer để kiểm tra đăng nhập, profile, catalog và chặn thao tác Vendor/Admin.
-- 4 sản phẩm lấy nội dung từ bộ dữ liệu đã chuẩn hóa, gắn với Vendor demo riêng thay vì giả mạo trạng thái của VND001–VND050.
+- 4 sản phẩm cơ bản lấy nội dung từ bộ dữ liệu đã chuẩn hóa, gắn với Vendor demo riêng. Lệnh demo:populate ở phần dưới bổ sung bộ 50 Vendor/285 sản phẩm cùng các tình huống tồn kho, ngoài 4 bản ghi này.
 
 | Sản phẩm | Trạng thái | Tồn kho | Có trong catalog? |
 |---|---|---|---|
@@ -59,7 +59,7 @@ Không nên tiếp tục chạy demo:setup giữa chừng nếu bạn đã tự 
 
 Hồ sơ có tên DEMO, địa chỉ và địa phương giả lập. Số +999000000001 là giá trị thử nghiệm không đại diện liên hệ thực; nó chỉ đáp ứng định dạng chuỗi của DTO hiện tại. PDF upload ghi rõ DEVELOPMENT FIXTURE/NO LEGAL VALIDITY. Ảnh sản phẩm và ảnh ký là PNG tự tạo có chữ DEMO, không phải ảnh nông sản thực hay chữ ký cá nhân. Chúng chỉ phục vụ việc thực thi luồng API trong database development biệt lập.
 
-Không có PKI, chứng nhận chính thức hoặc xác minh pháp lý thực. Không chuyển các fixture này sang production. Bộ 50 hồ sơ Vendor gốc vẫn chưa được tự động kích hoạt/duyệt/ký hay nhập hàng loạt.
+Không có PKI, chứng nhận chính thức hoặc xác minh pháp lý thực. Không chuyển các fixture này sang production. Các hồ sơ trong raw/prepared vẫn là nguồn giả lập được giữ nguyên; các tài khoản do demo:populate tạo là fixture development riêng, không phải Vendor thật đã được xác minh.
 
 ## Tạo lại cấu hình hoặc kiểm tra setup
 
@@ -70,3 +70,30 @@ npm run start:demo
 ```
 
 demo:setup tạo database nếu chưa tồn tại, tạo .env.demo nếu chưa có, deploy migration, seed Admin/danh mục, build, tạm chạy server và chuẩn bị fixture qua HTTP API. Khi hoàn tất, server tạm dừng; start:demo dùng để phục vụ Swagger lâu dài. Chạy lại trên fixture chưa bị sửa được kiểm tra để không tạo trùng. Không chạy nếu port 3000 đang phục vụ ứng dụng khác. Không có bước push hoặc merge.
+
+## Bộ dữ liệu đầy đủ cho nhóm làm giao diện
+
+Lệnh bổ sung: `npm run demo:populate`. Lệnh chỉ chấp nhận `.env.demo` với DATABASE_URL và DIRECT_URL trỏ đúng `kaggri_dev_demo`, NODE_ENV=development, DEMO_FIXTURES_ENABLED=true và HOST=127.0.0.1.
+
+Nó thêm 50 tài khoản `vendor001@example.com` … `vendor050@example.com`, giữ nguyên ba tài khoản cơ bản. Mật khẩu của các Vendor bổ sung dùng DEMO_PASSWORD trong .env.demo. Các hồ sơ được đánh dấu DEMO; script gọi các domain service đăng ký, upload bằng chứng fixture, submit, Admin duyệt, tạo phiên ký và hoàn tất hai chữ ký fixture. Không gán trực tiếp trạng thái đủ điều kiện bán hoặc bỏ qua VendorEligibilityService.
+
+285 sản phẩm được gắn đúng Vendor theo vendorLabel và importKey. Thêm 5 sản phẩm tình huống inventory; giữ nguyên 4 sản phẩm demo cơ bản. Tổng dự kiến: 53 tài khoản, 51 Vendor và 294 sản phẩm nếu chưa có dữ liệu tự thêm. Sản phẩm được phân bố vào APPROVED, DRAFT, PENDING_REVIEW, NEEDS_CHANGES, REJECTED, HIDDEN và ARCHIVED để có dữ liệu cho cả catalog, Vendor lẫn Admin. Phần lớn sản phẩm được duyệt để thử tìm kiếm, lọc, sắp xếp và phân trang. Chi tiết số lượng thực tế được lưu ở storage/demo/bulk-data-report.json sau mỗi lần chạy.
+
+Ảnh vẫn là PNG minh họa có chữ DEMO, không phải ảnh thật trong các URL Wikimedia chưa được kiểm tra. Các thông tin liên hệ/đăng ký được bổ sung để thực thi workflow chỉ là placeholder development có nhãn DEMO, không sửa ngược dữ liệu raw/prepared hoặc tự tuyên bố là thông tin đã xác minh.
+
+### Máy khác dùng chung database
+
+Nhận `.env.demo` qua kênh riêng, không commit file này, rồi chạy:
+
+```powershell
+npm ci
+npm run build
+npm run demo:populate -- --images-only
+npm run start:demo
+```
+
+Ở máy đồng đội, --images-only chỉ đọc dữ liệu cloud và khôi phục ảnh local, không tạo/duyệt/sửa tài khoản hoặc sản phẩm. Khi chạy populate đầy đủ với dữ liệu đã tồn tại và đúng trạng thái fixture, lệnh không tạo trùng user/product. Cả hai chế độ khôi phục các file ảnh PNG DEMO còn thiếu trên máy đó theo đúng storage key, chỉ khi SHA-256 trong DB khớp ảnh fixture được sinh lại. Việc này cần thiết vì PostgreSQL ở cloud nhưng binary file vẫn lưu local.
+
+Nếu cần xem cả giấy tờ và PDF thỏa thuận đã sinh ở máy thiết lập ban đầu, phải nhận thêm thư mục `storage/demo/private` qua kênh chia sẻ riêng, giữ nguyên cấu trúc. Script không tái tạo hoặc sửa hash của các PDF đã ký để giả làm bản gốc. Đây là giới hạn storage local hiện tại; không suy ra rằng chỉ chia sẻ connection string là đã có toàn bộ binary trên máy khác.
+
+Nếu người test đã tự thay đổi dữ liệu, script không reset dữ liệu đó. Fixture không còn đúng trạng thái dự kiến sẽ được báo lỗi thay vì âm thầm ghi đè. Không chạy các lệnh E2E cleanup trên database development này.

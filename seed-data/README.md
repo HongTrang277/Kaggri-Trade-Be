@@ -29,7 +29,9 @@ File inventory-scenarios.json tách khỏi 285 sản phẩm để không làm sa
 1. Chọn database **development riêng** trong DATABASE_URL/DIRECT_URL của `.env`. Không dùng database production để thử bộ dữ liệu giả lập, và không dùng database E2E vì test sẽ dọn dữ liệu.
 2. Chạy `npm run db:migrate:deploy`, sau đó `npm run db:seed` để có Admin và 6 danh mục (cần biến ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_FULL_NAME).
 3. Trên Swagger, đăng nhập Admin và gọi `POST /api/v1/admin/categories` cho ba danh mục bổ sung từ prepared/categories.json: `{"name":"Hoa và cây trồng","slug":"flowers-plants","displayOrder":7}`, `{"name":"Trà và cà phê","slug":"tea-coffee","displayOrder":8}`, `{"name":"Phụ phẩm nông nghiệp","slug":"agricultural-byproducts","displayOrder":9}`. Chỉ tạo một lần; 6 danh mục còn lại đã có từ db:seed.
-4. Đăng ký tài khoản VENDOR tương ứng email trong prepared/vendor-mapping.json hoặc sửa mapping sang các tài khoản hiện có. Vendor phải hoàn tất hồ sơ, được Admin duyệt và ký thỏa thuận theo Module 2. File vendors-50.json tự nó không tạo tài khoản, không có mật khẩu và không chứng minh điều kiện bán. Hiện chưa có seed tự động 50 tài khoản Vendor. Không tự giả lập hồ sơ đã duyệt hoặc chữ ký để vượt qua bước này.
+4. Đăng ký tài khoản VENDOR tương ứng email trong prepared/vendor-mapping.json hoặc sửa mapping sang các tài khoản hiện có. Vendor phải hoàn tất hồ sơ, được Admin duyệt và ký thỏa thuận theo Module 2. File vendors-50.json tự nó không tạo tài khoản, không có mật khẩu và không chứng minh điều kiện bán. Không tự giả lập hồ sơ đã duyệt hoặc chữ ký để vượt qua bước này trong importer thông thường.
+
+Riêng môi trường development giả lập được chủ dự án yêu cầu để dựng giao diện có lệnh `npm run demo:populate`, chỉ chạy trên kaggri_dev_demo với cờ cho phép fixture. Nó thực thi workflow qua domain service bằng bằng chứng/chữ ký DEMO, không xác minh pháp lý thật, và phân bố trạng thái sản phẩm phục vụ UI. Không dùng lệnh này cho Vendor thật hoặc database production. Xem `docs/swagger-demo.md` để chạy và khôi phục ảnh local trên máy đồng đội bằng `npm run demo:populate -- --images-only`.
 5. Chạy kiểm tra trước khi ghi, rồi mới nạp:
 
 ```powershell

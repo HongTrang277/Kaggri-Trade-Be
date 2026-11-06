@@ -118,7 +118,7 @@ if (!manifest.priceRevisionTested) {
   visible = await api('GET', `/products/${published.slug}`); ensure(visible.unitPriceVnd === 39000, 'Approved price did not publish');
   manifest.priceRevisionTested = true; await save();
 }
-const catalog = await api('GET', '/products'); ensure(catalog.items.length === 2, 'Catalog must contain published and preorder products only');
+const catalog = await api('GET', '/products'); ensure(catalog.pagination.total >= 2, 'Catalog must contain the two published base fixtures; bulk fixtures may add more');
 await api('GET', '/products?availability=PREORDER_AVAILABLE');
 await api('GET', '/products?minPrice=30000&sort=priceAsc');
 await api('GET', `/products/${manifest.products.draft.slug}`, null, null, [404]);

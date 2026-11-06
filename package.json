@@ -23,6 +23,7 @@
     "db:import-products": "tsx prisma/import-products.ts",
     "data:prepare": "tsx prisma/prepare-collected-data.ts",
     "demo:setup": "node scripts/setup-demo.mjs",
+    "demo:populate": "node scripts/populate-demo.mjs",
     "start:demo": "node scripts/start-demo.mjs",
     "postinstall": "prisma generate"
   },
