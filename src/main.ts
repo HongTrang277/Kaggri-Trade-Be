@@ -1,5 +1,9 @@
 import 'reflect-metadata';
 import { HttpStatus, ValidationPipe } from '@nestjs/common';
+
+(BigInt.prototype as any).toJSON = function () {
+  return Number(this) <= Number.MAX_SAFE_INTEGER ? Number(this) : this.toString();
+};
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';

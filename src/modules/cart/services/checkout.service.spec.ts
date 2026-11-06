@@ -1,0 +1,274 @@
+import { describe, expect, it, vi } from 'vitest';
+import { CheckoutType, ProductVisibility, SaleUnit } from '../../../generated/prisma/enums.js';
+import { Prisma } from '../../../generated/prisma/client.js';
+import { CheckoutService } from './checkout.service.js';
+
+describe('CheckoutService', () => {
+  const deliveryAddress = {
+    recipientName: 'Nguyễn Văn A',
+    recipientPhone: '0901234567',
+    province: 'Đà Nẵng',
+    ward: 'Hòa Cường',
+    addressLine: '123 Đường 2/9',
+  };
+
+  const makeService = () => {
+    const tx: any = {
+      checkoutQuote: {
+        create: vi.fn().mockImplementation((args) => ({
+          id: `quote-${Math.random().toString().slice(2, 6)}`,
+          ...args.data,
+        })),
+      },
+      checkoutQuoteVendorGroup: {
+        create: vi.fn().mockImplementation((args) => ({
+          id: `vg-${Math.random().toString().slice(2, 6)}`,
+          ...args.data,
+        })),
+      },
+      checkoutQuoteItem: {
+        create: vi.fn().mockImplementation((args) => ({
+          id: `qi-${Math.random().toString().slice(2, 6)}`,
+          ...args.data,
+        })),
+      },
+    };
+
+    const prisma: any = {
+      cart: { findUnique: vi.fn() },
+      cartItem: { findMany: vi.fn() },
+      checkoutQuote: { findUnique: vi.fn() },
+      $transaction: vi.fn(async (cb: any) => cb(tx)),
+    };
+
+    const eligibility: any = {
+      getEligibility: vi.fn().mockResolvedValue({ eligible: true }),
+    };
+
+    const shippingProvider: any = {
+      calculateShippingFee: vi.fn().mockResolvedValue(30000),
+    };
+
+    const config: any = {
+      get: vi.fn().mockReturnValue(15),
+    };
+
+    const service = new CheckoutService(prisma, eligibility, shippingProvider, config);
+    return { service, prisma, tx, eligibility, shippingProvider };
+  };
+
+  it('từ chối khi giỏ hàng của Buyer đang trống', async () => {
+    const { service, prisma } = makeService();
+    prisma.cart.findUnique.mockResolvedValue(null);
+
+    await expect(service.preview('b-1', { deliveryAddress })).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+    });
+  });
+
+  it('từ chối nếu danh sách cartItemIds chứa ID trùng lặp', async () => {
+    const { service, prisma } = makeService();
+    prisma.cart.findUnique.mockResolvedValue({ id: 'cart-1', buyerId: 'b-1' });
+
+    await expect(
+      service.preview('b-1', { cartItemIds: ['ci-1', 'ci-1'], deliveryAddress }),
+    ).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+    });
+  });
+
+  it('từ chối sản phẩm không đủ tồn kho và không cho phép đặt trước (preorderEnabled = false)', async () => {
+    const { service, prisma } = makeService();
+    prisma.cart.findUnique.mockResolvedValue({ id: 'cart-1', buyerId: 'b-1' });
+    prisma.cartItem.findMany.mockResolvedValue([
+      {
+        id: 'ci-1',
+        quantity: new Prisma.Decimal(10),
+        product: {
+          id: 'p-1',
+          visibility: ProductVisibility.ACTIVE,
+          preorderEnabled: false,
+          vendor: { id: 'v-1', userId: 'vu-1' },
+          publishedRevision: {
+            id: 'rev-1',
+            name: 'Xà lách',
+            saleUnit: SaleUnit.KG,
+            unitPriceVnd: 25000,
+            minimumOrderQuantity: new Prisma.Decimal(1),
+            category: { isActive: true },
+          },
+          inventory: {
+            onHandQuantity: new Prisma.Decimal(5),
+            reservedQuantity: new Prisma.Decimal(0), // Khả dụng 5 < 10 và preorder = false
+          },
+        },
+      },
+    ]);
+
+    await expect(service.preview('b-1', { deliveryAddress })).rejects.toMatchObject({
+      code: 'INSUFFICIENT_STOCK',
+    });
+  });
+
+  it('từ chối nếu nhà cung cấp của một sản phẩm không đủ điều kiện bán', async () => {
+    const { service, prisma, eligibility } = makeService();
+    prisma.cart.findUnique.mockResolvedValue({ id: 'cart-1', buyerId: 'b-1' });
+    prisma.cartItem.findMany.mockResolvedValue([
+      {
+        id: 'ci-1',
+        quantity: new Prisma.Decimal(2),
+        product: {
+          id: 'p-1',
+          visibility: ProductVisibility.ACTIVE,
+          vendor: { id: 'v-1', userId: 'vu-1' },
+          publishedRevision: {
+            id: 'rev-1',
+            name: 'Cà chua',
+            saleUnit: SaleUnit.KG,
+            unitPriceVnd: 30000,
+            minimumOrderQuantity: new Prisma.Decimal(1),
+            category: { isActive: true },
+          },
+          inventory: { onHandQuantity: new Prisma.Decimal(10), reservedQuantity: new Prisma.Decimal(0) },
+        },
+      },
+    ]);
+    eligibility.getEligibility.mockResolvedValue({ eligible: false });
+
+    await expect(service.preview('b-1', { deliveryAddress })).rejects.toMatchObject({
+      code: 'VENDOR_NOT_ELIGIBLE',
+    });
+  });
+
+  it('tạo 1 báo giá IN_STOCK với nhiều nhà cung cấp và phân bổ đúng phí ship từng vendor', async () => {
+    const { service, prisma, shippingProvider } = makeService();
+    prisma.cart.findUnique.mockResolvedValue({ id: 'cart-1', buyerId: 'b-1' });
+    prisma.cartItem.findMany.mockResolvedValue([
+      {
+        id: 'ci-1',
+        quantity: new Prisma.Decimal(5),
+        product: {
+          id: 'p-1',
+          visibility: ProductVisibility.ACTIVE,
+          vendor: { id: 'v-1', displayName: 'Vendor A', userId: 'vu-1' },
+          publishedRevision: {
+            id: 'rev-1',
+            name: 'Cà chua',
+            saleUnit: SaleUnit.KG,
+            unitPriceVnd: 32000, // 5 * 32000 = 160000
+            minimumOrderQuantity: new Prisma.Decimal(1),
+            category: { isActive: true },
+          },
+          inventory: { onHandQuantity: new Prisma.Decimal(100), reservedQuantity: new Prisma.Decimal(0) },
+        },
+      },
+      {
+        id: 'ci-2',
+        quantity: new Prisma.Decimal(10),
+        product: {
+          id: 'p-2',
+          visibility: ProductVisibility.ACTIVE,
+          vendor: { id: 'v-2', displayName: 'Vendor B', userId: 'vu-2' },
+          publishedRevision: {
+            id: 'rev-2',
+            name: 'Rau cải',
+            saleUnit: SaleUnit.KG,
+            unitPriceVnd: 20000, // 10 * 20000 = 200000
+            minimumOrderQuantity: new Prisma.Decimal(2),
+            category: { isActive: true },
+          },
+          inventory: { onHandQuantity: new Prisma.Decimal(50), reservedQuantity: new Prisma.Decimal(0) },
+        },
+      },
+    ]);
+    shippingProvider.calculateShippingFee.mockResolvedValue(30000); // Mỗi vendor 30000 VND
+
+    const result = await service.preview('b-1', { deliveryAddress });
+    expect(result.totalQuotes).toBe(1);
+    const quote = result.quotes[0];
+    expect(quote.checkoutType).toBe(CheckoutType.IN_STOCK);
+    expect(quote.vendorGroups.length).toBe(2);
+    expect(quote.merchandiseSubtotalVnd).toBe(360000); // 160000 + 200000
+    expect(quote.shippingFeeVnd).toBe(60000); // 30000 * 2
+    expect(quote.totalVnd).toBe(420000);
+  });
+
+  it('tách thành 2 báo giá độc lập khi giỏ hàng kết hợp cả IN_STOCK và PREORDER', async () => {
+    const { service, prisma } = makeService();
+    prisma.cart.findUnique.mockResolvedValue({ id: 'cart-1', buyerId: 'b-1' });
+    prisma.cartItem.findMany.mockResolvedValue([
+      {
+        id: 'ci-1',
+        quantity: new Prisma.Decimal(5),
+        product: {
+          id: 'p-1',
+          visibility: ProductVisibility.ACTIVE,
+          preorderEnabled: false,
+          vendor: { id: 'v-1', displayName: 'Vendor A', userId: 'vu-1' },
+          publishedRevision: {
+            id: 'rev-1',
+            name: 'Cà chua',
+            saleUnit: SaleUnit.KG,
+            unitPriceVnd: 32000,
+            minimumOrderQuantity: new Prisma.Decimal(1),
+            category: { isActive: true },
+          },
+          inventory: { onHandQuantity: new Prisma.Decimal(10), reservedQuantity: new Prisma.Decimal(0) }, // Đủ hàng -> IN_STOCK
+        },
+      },
+      {
+        id: 'ci-2',
+        quantity: new Prisma.Decimal(20),
+        product: {
+          id: 'p-2',
+          visibility: ProductVisibility.ACTIVE,
+          preorderEnabled: true, // Thiếu hàng nhưng preorderEnabled = true -> PREORDER
+          vendor: { id: 'v-1', displayName: 'Vendor A', userId: 'vu-1' },
+          publishedRevision: {
+            id: 'rev-2',
+            name: 'Gừng sấy khô',
+            saleUnit: SaleUnit.KG,
+            unitPriceVnd: 150000,
+            minimumOrderQuantity: new Prisma.Decimal(1),
+            category: { isActive: true },
+          },
+          inventory: { onHandQuantity: new Prisma.Decimal(0), reservedQuantity: new Prisma.Decimal(0) },
+        },
+      },
+    ]);
+
+    const result = await service.preview('b-1', { deliveryAddress });
+    expect(result.totalQuotes).toBe(2);
+    const types = result.quotes.map((q) => q.checkoutType);
+    expect(types).toContain(CheckoutType.IN_STOCK);
+    expect(types).toContain(CheckoutType.PREORDER);
+  });
+
+  it('kiểm tra quyền sở hữu khi xem chi tiết báo giá', async () => {
+    const { service, prisma } = makeService();
+    prisma.checkoutQuote.findUnique.mockResolvedValue({
+      id: 'q-1',
+      buyerId: 'buyer-owner',
+      checkoutType: CheckoutType.IN_STOCK,
+      deliveryAddressSnapshot: deliveryAddress,
+      merchandiseSubtotalVnd: BigInt(100000),
+      shippingFeeVnd: BigInt(30000),
+      totalVnd: BigInt(130000),
+      expiresAt: new Date(Date.now() + 100000),
+      consumedAt: null,
+      vendorGroups: [],
+      items: [],
+    });
+
+    // Truy cập bởi buyer khác -> FORBIDDEN
+    await expect(service.getQuote('buyer-stranger', 'q-1')).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
+
+    // Truy cập bởi chính chủ -> thành công
+    const quote = await service.getQuote('buyer-owner', 'q-1');
+    expect(quote.id).toBe('q-1');
+    expect(quote.isExpired).toBe(false);
+    expect(quote.isConsumed).toBe(false);
+  });
+});
