@@ -26,26 +26,33 @@ async function seed(): Promise<void> {
         throw new Error(`Cannot seed Admin: ${email} belongs to a non-Admin account`);
       }
       console.info(`Admin ${email} already exists; password was not changed.`);
-      return;
+    } else {
+      const passwordHash = await argon2.hash(password, {
+        type: argon2.argon2id,
+        memoryCost: 19_456,
+        timeCost: 2,
+        parallelism: 1,
+      });
+      await prisma.user.create({
+        data: {
+          email,
+          passwordHash,
+          fullName,
+          ...(process.env.ADMIN_PHONE?.trim() ? { phone: process.env.ADMIN_PHONE.trim() } : {}),
+          role: UserRole.ADMIN,
+          accountStatus: AccountStatus.ACTIVE,
+        },
+      });
+      console.info(`Created Admin ${email}.`);
     }
-
-    const passwordHash = await argon2.hash(password, {
-      type: argon2.argon2id,
-      memoryCost: 19_456,
-      timeCost: 2,
-      parallelism: 1,
-    });
-    await prisma.user.create({
-      data: {
-        email,
-        passwordHash,
-        fullName,
-        ...(process.env.ADMIN_PHONE?.trim() ? { phone: process.env.ADMIN_PHONE.trim() } : {}),
-        role: UserRole.ADMIN,
-        accountStatus: AccountStatus.ACTIVE,
-      },
-    });
-    console.info(`Created Admin ${email}.`);
+    const categories: Array<[string, string]> = [
+      ['Rau củ', 'vegetables'], ['Trái cây', 'fruits'], ['Gạo và ngũ cốc', 'rice-grains'],
+      ['Nấm', 'mushrooms'], ['Gia vị', 'spices'], ['Nông sản khô', 'dried-agricultural-products'],
+    ];
+    for (const [index, [name, slug]] of categories.entries()) {
+      await prisma.category.upsert({ where: { slug }, update: { name, displayOrder: index + 1 }, create: { name, slug, displayOrder: index + 1 } });
+    }
+    console.info('Seeded 6 product categories idempotently.');
   } finally {
     await prisma.$disconnect();
   }

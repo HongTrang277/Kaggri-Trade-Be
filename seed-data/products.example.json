@@ -1,0 +1,16 @@
+[
+  {
+    "importKey": "demo-tomato-vendor-a-001",
+    "vendorLabel": "demo-vendor-a",
+    "name": "Cà chua demo",
+    "categorySlug": "vegetables",
+    "description": "Dữ liệu hư cấu phục vụ phát triển, không có chứng nhận đã xác minh.",
+    "saleUnit": "KG",
+    "unitPriceVnd": 32000,
+    "minimumOrderQuantity": 5,
+    "originProvince": "Lâm Đồng",
+    "currentStock": 100,
+    "preorderEnabled": true,
+    "preorderLeadDays": 3
+  }
+]

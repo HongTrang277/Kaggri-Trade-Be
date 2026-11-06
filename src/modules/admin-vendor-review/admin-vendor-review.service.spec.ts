@@ -10,7 +10,7 @@ const pending = { id: 'app', vendorId: 'vendor', status: VendorApplicationStatus
 const setup = (application: any = pending) => {
   const tx: any = {
     vendorApplication: { updateMany: vi.fn().mockResolvedValue({ count: 1 }), findUniqueOrThrow: vi.fn().mockResolvedValue(application) },
-    vendorApplicationReview: { create: vi.fn() }, vendorProfile: { update: vi.fn() }, user: { update: vi.fn() },
+    vendorApplicationReview: { create: vi.fn() }, vendorProfile: { update: vi.fn() }, user: { updateMany: vi.fn() },
   };
   const db: any = { vendorApplication: { findUnique: vi.fn().mockResolvedValue(application) }, $transaction: vi.fn(async (callback: any) => callback(tx)) };
   const agreements = { ensureAgreement: vi.fn().mockResolvedValue({ id: 'agreement' }) } as unknown as AgreementService;
@@ -19,6 +19,16 @@ const setup = (application: any = pending) => {
 };
 
 describe('AdminVendorReviewService', () => {
+  it('copies only the approved application display name to the public vendor profile', async () => {
+    const { service, tx } = setup({ ...pending, displayName: '[DEMO] Approved Farm' });
+    await service.decide('app', 'admin', { decision: ApplicationDecision.APPROVE });
+    expect(tx.vendorProfile.update).toHaveBeenCalledWith({ where: { id: 'vendor' }, data: { approvalStatus: 'APPROVED', displayName: '[DEMO] Approved Farm' } });
+  });
+  it('never reactivates suspended accounts when approving an application', async () => {
+    const { service, tx } = setup();
+    await service.decide('app', 'admin', { decision: ApplicationDecision.APPROVE });
+    expect(tx.user.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'vendor-user', accountStatus: { not: 'SUSPENDED' } } }));
+  });
   it('requires a reason when requesting information', async () => {
     const { service } = setup();
     await expect(service.decide('app', 'admin', { decision: ApplicationDecision.REQUEST_INFORMATION })).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });

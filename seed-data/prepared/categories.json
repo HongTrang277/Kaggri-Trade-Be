@@ -1,0 +1,47 @@
+[
+  {
+    "name": "Rau củ",
+    "slug": "vegetables",
+    "displayOrder": 1
+  },
+  {
+    "name": "Trái cây",
+    "slug": "fruits",
+    "displayOrder": 2
+  },
+  {
+    "name": "Gạo và ngũ cốc",
+    "slug": "rice-grains",
+    "displayOrder": 3
+  },
+  {
+    "name": "Nấm",
+    "slug": "mushrooms",
+    "displayOrder": 4
+  },
+  {
+    "name": "Gia vị",
+    "slug": "spices",
+    "displayOrder": 5
+  },
+  {
+    "name": "Nông sản khô",
+    "slug": "dried-agricultural-products",
+    "displayOrder": 6
+  },
+  {
+    "name": "Hoa và cây trồng",
+    "slug": "flowers-plants",
+    "displayOrder": 7
+  },
+  {
+    "name": "Trà và cà phê",
+    "slug": "tea-coffee",
+    "displayOrder": 8
+  },
+  {
+    "name": "Phụ phẩm nông nghiệp",
+    "slug": "agricultural-byproducts",
+    "displayOrder": 9
+  }
+]

@@ -5,7 +5,8 @@ import { afterAll, beforeAll, describe, it } from 'vitest';
 import type { PrismaService as PrismaServiceType } from '../src/database/prisma.service.js';
 import { AccountStatus } from '../src/generated/prisma/enums.js';
 
-const databaseUrl = process.env.TEST_DATABASE_URL;
+import { testDatabaseUrl } from './test-database.js';
+const databaseUrl = testDatabaseUrl();
 const suite = databaseUrl ? describe : describe.skip;
 
 suite('Authentication API (PostgreSQL E2E)', () => {

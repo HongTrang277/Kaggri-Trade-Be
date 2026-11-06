@@ -47,7 +47,7 @@ async function bootstrap(): Promise<void> {
   const swaggerConfig = new DocumentBuilder()
     .setTitle('API Kaggri Trade')
     .setDescription('API xác thực, quản lý người dùng, tiếp nhận nhà cung cấp và ký thỏa thuận điện tử Kaggri Sign')
-    .setVersion('2.0')
+    .setVersion('3.0')
     .addBearerAuth()
     .build();
   SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, swaggerConfig));
@@ -55,7 +55,7 @@ async function bootstrap(): Promise<void> {
   app.enableShutdownHooks();
   const config = app.get(ConfigService);
   const port = Number(config.getOrThrow<string>('PORT'));
-  await app.listen(port);
+  await app.listen(port, config.get<string>('HOST') ?? '0.0.0.0');
 }
 
 void bootstrap();

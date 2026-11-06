@@ -106,6 +106,31 @@ enum AgreementAuditAction {
   AGREEMENT_CANCELLED
 }
 
+enum SaleUnit {
+  KG
+  BAG
+  BOX
+  BUNCH
+  PIECE
+}
+enum ProductVisibility {
+  ACTIVE
+  HIDDEN
+  ARCHIVED
+}
+enum ProductRevisionStatus {
+  DRAFT
+  PENDING_REVIEW
+  NEEDS_CHANGES
+  APPROVED
+  REJECTED
+}
+enum ProductReviewDecision {
+  APPROVE
+  NEEDS_CHANGES
+  REJECT
+}
+
 model User {
   id              String           @id @default(uuid()) @db.Uuid
   email           String           @unique @db.VarChar(320)
@@ -123,6 +148,8 @@ model User {
   signingSessions    AgreementSigningSession[]
   agreementSignatures AgreementSignature[]
   agreementAuditEvents AgreementAuditEvent[] @relation("AgreementAuditActor")
+  productReviews ProductReview[] @relation("ProductReviewer")
+  inventoryAdjustments InventoryAdjustment[] @relation("InventoryActor")
 
   @@index([role, accountStatus])
   @@map("users")
@@ -152,9 +179,143 @@ model VendorProfile {
   user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   applications   VendorApplication[]
   agreements     VendorAgreement[]
+  products       Product[]
 
   @@index([approvalStatus])
   @@map("vendor_profiles")
+}
+
+
+model Category {
+  id String @id @default(uuid()) @db.Uuid
+  name String @db.VarChar(120)
+  slug String @unique @db.VarChar(140)
+  description String? @db.Text
+  imageReference String? @db.VarChar(500)
+  displayOrder Int @default(0)
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  revisions ProductRevision[]
+  @@index([isActive, displayOrder])
+  @@map("categories")
+}
+
+model Product {
+  id String @id @default(uuid()) @db.Uuid
+  vendorId String @db.Uuid
+  sku String @unique @db.VarChar(40)
+  slug String @unique @db.VarChar(180)
+  visibility ProductVisibility @default(ACTIVE)
+  publishedRevisionId String? @unique @db.Uuid
+  preorderEnabled Boolean @default(false)
+  preorderLeadDays Int?
+  importKey String? @unique @db.VarChar(160)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  vendor VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  publishedRevision ProductRevision? @relation("PublishedRevision", fields: [publishedRevisionId], references: [id], onDelete: Restrict)
+  revisions ProductRevision[] @relation("ProductRevisions")
+  inventory ProductInventory?
+  reviews ProductReview[]
+  @@index([vendorId, visibility])
+  @@index([visibility, createdAt])
+  @@map("products")
+}
+
+model ProductRevision {
+  id String @id @default(uuid()) @db.Uuid
+  productId String @db.Uuid
+  categoryId String @db.Uuid
+  revisionNumber Int
+  status ProductRevisionStatus @default(DRAFT)
+  name String @db.VarChar(200)
+  description String @db.Text
+  originProvince String? @db.VarChar(100)
+  originDistrict String? @db.VarChar(100)
+  variety String? @db.VarChar(150)
+  grade String? @db.VarChar(100)
+  packagingDescription String? @db.VarChar(500)
+  storageCondition String? @db.VarChar(500)
+  shelfLifeDays Int?
+  saleUnit SaleUnit
+  unitPriceVnd Int
+  minimumOrderQuantity Decimal @db.Decimal(18, 3)
+  certificationClaims Json?
+  attributes Json?
+  submittedAt DateTime? @db.Timestamptz(3)
+  approvedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  product Product @relation("ProductRevisions", fields: [productId], references: [id], onDelete: Restrict)
+  publishedBy Product? @relation("PublishedRevision")
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  images ProductImage[]
+  reviews ProductReview[]
+  @@unique([productId, revisionNumber])
+  @@index([status, submittedAt])
+  @@index([categoryId, status])
+  @@map("product_revisions")
+}
+
+model ProductImage {
+  id String @id @default(uuid()) @db.Uuid
+  revisionId String @db.Uuid
+  storageKey String @db.VarChar(500)
+  mimeType String @db.VarChar(100)
+  sizeBytes Int
+  sha256Hash String @db.Char(64)
+  altText String? @db.VarChar(250)
+  displayOrder Int @default(0)
+  isMain Boolean @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  revision ProductRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  @@index([revisionId, displayOrder])
+  @@index([storageKey])
+  @@map("product_images")
+}
+
+model ProductReview {
+  id String @id @default(uuid()) @db.Uuid
+  productId String @db.Uuid
+  revisionId String @db.Uuid
+  adminUserId String @db.Uuid
+  decision ProductReviewDecision
+  reason String? @db.Text
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  revision ProductRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  adminUser User @relation("ProductReviewer", fields: [adminUserId], references: [id], onDelete: Restrict)
+  @@index([productId, createdAt])
+  @@index([revisionId])
+  @@map("product_reviews")
+}
+
+model ProductInventory {
+  id String @id @default(uuid()) @db.Uuid
+  productId String @unique @db.Uuid
+  onHandQuantity Decimal @default(0) @db.Decimal(18, 3)
+  reservedQuantity Decimal @default(0) @db.Decimal(18, 3)
+  version Int @default(0)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  adjustments InventoryAdjustment[]
+  @@map("product_inventories")
+}
+
+model InventoryAdjustment {
+  id String @id @default(uuid()) @db.Uuid
+  inventoryId String @db.Uuid
+  actorUserId String @db.Uuid
+  changeQuantity Decimal @db.Decimal(18, 3)
+  previousQuantity Decimal @db.Decimal(18, 3)
+  newQuantity Decimal @db.Decimal(18, 3)
+  reason String @db.VarChar(500)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  inventory ProductInventory @relation(fields: [inventoryId], references: [id], onDelete: Restrict)
+  actorUser User @relation("InventoryActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  @@index([inventoryId, createdAt])
+  @@map("inventory_adjustments")
 }
 
 model VendorApplication {

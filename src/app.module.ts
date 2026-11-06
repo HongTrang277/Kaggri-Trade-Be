@@ -16,6 +16,7 @@ import { VendorOnboardingModule } from './modules/vendor-onboarding/vendor-onboa
 import { AgreementModule } from './modules/agreements/agreement.module.js';
 import { AdminVendorReviewModule } from './modules/admin-vendor-review/admin-vendor-review.module.js';
 import { VendorEligibilityModule } from './modules/vendor-eligibility/vendor-eligibility.module.js';
+import { ProductsModule } from './modules/products/products.module.js';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { VendorEligibilityModule } from './modules/vendor-eligibility/vendor-eli
     AgreementModule,
     AdminVendorReviewModule,
     VendorEligibilityModule,
+    ProductsModule,
   ],
   controllers: [AppController],
   providers: [

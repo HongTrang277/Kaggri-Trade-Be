@@ -1,0 +1,65 @@
+import { describe, expect, it, vi } from 'vitest';
+import { ProductReviewDecision, ProductRevisionStatus, SaleUnit } from '../../generated/prisma/enums.js';
+import { ProductsService } from './products.service.js';
+import { parseProductRows } from './product-import.js';
+
+const dto = { name: 'Cà chua', categoryId: 'cat-1', description: 'Cà chua sạch demo', saleUnit: SaleUnit.KG, unitPriceVnd: 32000, minimumOrderQuantity: 5 };
+const make = () => {
+  const tx: any = { product: { create: vi.fn().mockResolvedValue({ id: 'p1' }), update: vi.fn() }, productRevision: { create: vi.fn().mockResolvedValue({ id: 'r1' }), findFirst: vi.fn(), updateMany: vi.fn(), findUniqueOrThrow: vi.fn() }, productInventory: { create: vi.fn().mockResolvedValue({ id: 'i1' }) }, productReview: { create: vi.fn() } };
+  const prisma: any = { user: { findFirst: vi.fn().mockResolvedValue({ id: 'admin' }) }, vendorProfile: { findUnique: vi.fn().mockResolvedValue({ id: 'v1' }) }, category: { findFirst: vi.fn().mockResolvedValue({ id: 'cat-1', isActive: true }) }, $transaction: vi.fn(async (arg: any) => typeof arg === 'function' ? arg(tx) : Promise.all(arg)) };
+  const eligibility: any = { assertCanSell: vi.fn().mockResolvedValue(undefined) };
+  const service = new ProductsService(prisma, eligibility, { get: vi.fn() } as any, {} as any);
+  return { service, prisma, tx, eligibility };
+};
+
+describe('ProductsService', () => {
+  it('rejects ineligible vendor before any product write', async () => {
+    const { service, eligibility, tx } = make(); eligibility.assertCanSell.mockRejectedValue(new Error('ineligible'));
+    await expect(service.createProduct('u1', dto)).rejects.toThrow('ineligible'); expect(tx.product.create).not.toHaveBeenCalled();
+  });
+  it('enforces admin authorization inside the service', async () => {
+    const { service, prisma } = make(); prisma.user.findFirst.mockResolvedValue(null);
+    await expect(service.decide('vendor', 'p1', { revisionId: 'r1', decision: ProductReviewDecision.APPROVE })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+  it('does not expose another vendors product through detail', async () => {
+    const { service, prisma } = make(); prisma.product = { findFirst: vi.fn().mockResolvedValue(null) };
+    await expect(service.ownDetail('other-user', 'p1')).rejects.toMatchObject({ code: 'PRODUCT_NOT_FOUND' });
+    expect(prisma.product.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'p1', vendor: { userId: 'other-user' } } }));
+  });
+  it.each([0, -1])('rejects invalid product price %s', async price => {
+    const { service, tx } = make(); await expect(service.createProduct('u1', { ...dto, unitPriceVnd: price })).rejects.toMatchObject({ code: 'INVALID_PRODUCT_DATA' }); expect(tx.product.create).not.toHaveBeenCalled();
+  });
+  it('rejects an inactive or unknown category', async () => {
+    const { service, prisma } = make(); prisma.category.findFirst.mockResolvedValue(null);
+    await expect(service.createProduct('u1', dto)).rejects.toMatchObject({ code: 'CATEGORY_NOT_FOUND' });
+  });
+  it.each([{ onHand: 10, reserved: 0, delta: -11 }, { onHand: 10, reserved: 8, delta: -3 }])('rejects stock below zero or reserved quantity: %j', async stock => {
+    const { service, prisma } = make(); prisma.product = { findFirst: vi.fn().mockResolvedValue({ id: 'p1', revisions: [{ saleUnit: SaleUnit.KG }] }) }; prisma.productInventory = { findUniqueOrThrow: vi.fn().mockResolvedValue({ id: 'i1', version: 1, onHandQuantity: stock.onHand, reservedQuantity: stock.reserved }) };
+    await expect(service.adjustInventory('u1', 'p1', { changeQuantity: stock.delta, reason: 'test reduction' })).rejects.toMatchObject({ code: 'INVENTORY_INSUFFICIENT' });
+  });
+  it('rejects fractional stock for BOX units', async () => {
+    const { service, prisma } = make(); prisma.product = { findFirst: vi.fn().mockResolvedValue({ id: 'p1', revisions: [{ saleUnit: SaleUnit.BOX }] }) }; prisma.productInventory = { findUniqueOrThrow: vi.fn().mockResolvedValue({ id: 'i1', version: 1, onHandQuantity: 10, reservedQuantity: 0 }) };
+    await expect(service.adjustInventory('u1', 'p1', { changeQuantity: 0.5, reason: 'test' })).rejects.toMatchObject({ code: 'INVALID_STOCK_ADJUSTMENT' });
+  });
+  it('parses CSV quoted fields and numeric stock', () => {
+    expect(parseProductRows('name,currentStock\n"Tomato, red",0.5', true)).toEqual([{ name: 'Tomato, red', currentStock: 0.5 }]);
+  });
+  it('rejects malformed JSON import root', () => { expect(() => parseProductRows('{}')).toThrow('array'); });
+  it('rejects malformed CSV quotes', () => { expect(() => parseProductRows('name\n"bad', true)).toThrow('quote'); });
+  it('enforces selling eligibility before creating a draft', async () => {
+    const { service, eligibility, tx } = make(); await service.createProduct('u1', dto);
+    expect(eligibility.assertCanSell).toHaveBeenCalledWith('u1'); expect(tx.productRevision.create).toHaveBeenCalled(); expect(tx.productInventory.create).toHaveBeenCalled();
+  });
+  it('rejects fractional MOQ for indivisible units', async () => {
+    const { service } = make(); await expect(service.createProduct('u1', { ...dto, saleUnit: SaleUnit.BOX, minimumOrderQuantity: 0.5 })).rejects.toMatchObject({ code: 'INVALID_PRODUCT_DATA' });
+  });
+  it('requires a reason when admin requests changes', async () => {
+    const { service } = make(); await expect(service.decide('admin', 'p1', { revisionId: 'r1', decision: ProductReviewDecision.NEEDS_CHANGES })).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+  });
+  it('publishes only through an atomic approval decision', async () => {
+    const { service, tx } = make(); tx.productRevision.findFirst.mockResolvedValue({ id: 'r1' }); tx.productRevision.updateMany.mockResolvedValue({ count: 1 }); tx.productRevision.findUniqueOrThrow.mockResolvedValue({ id: 'r1', status: ProductRevisionStatus.APPROVED });
+    tx.$queryRaw = vi.fn(); tx.product.findUniqueOrThrow = vi.fn().mockResolvedValue({ vendor: { userId: 'u1' } });
+    await service.decide('admin', 'p1', { revisionId: 'r1', decision: ProductReviewDecision.APPROVE });
+    expect(tx.product.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: { publishedRevisionId: 'r1' } });
+  });
+});

@@ -20,6 +20,10 @@
     "db:migrate": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
+    "db:import-products": "tsx prisma/import-products.ts",
+    "data:prepare": "tsx prisma/prepare-collected-data.ts",
+    "demo:setup": "node scripts/setup-demo.mjs",
+    "start:demo": "node scripts/start-demo.mjs",
     "postinstall": "prisma generate"
   },
   "dependencies": {
