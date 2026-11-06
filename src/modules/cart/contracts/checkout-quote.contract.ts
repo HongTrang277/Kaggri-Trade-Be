@@ -7,10 +7,7 @@ import { Prisma } from '../../../generated/prisma/client.js';
 import { VendorEligibilityService } from '../../vendor-eligibility/vendor-eligibility.service.js';
 import type { DeliveryAddressDto } from '../dto/checkout.dto.js';
 
-export type PrismaTransactionClient = Omit<
-  PrismaService,
-  '$connect' | '$disconnect' | '$on' | '$transaction' | '$use' | '$extends'
->;
+export type PrismaTransactionClient = Prisma.TransactionClient;
 
 export interface ContractQuoteItem {
   id: string;

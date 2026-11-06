@@ -1,0 +1,34 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { PrismaModule } from '../../database/prisma.module.js';
+import { CartModule } from '../cart/cart.module.js';
+import { AdminOrdersController } from './controllers/admin-orders.controller.js';
+import { BuyerOrdersController } from './controllers/buyer-orders.controller.js';
+import { VendorOrdersController } from './controllers/vendor-orders.controller.js';
+import { PaymentIntegrationContractService } from './contracts/payment-integration.contract.js';
+import { InventoryReservationService } from './services/inventory-reservation.service.js';
+import { OrderExpiryService } from './services/order-expiry.service.js';
+import { OrderNumberGenerator } from './services/order-number.generator.js';
+import { OrdersService } from './services/orders.service.js';
+import { VendorOrdersService } from './services/vendor-orders.service.js';
+
+@Module({
+  imports: [PrismaModule, ConfigModule, CartModule],
+  controllers: [BuyerOrdersController, VendorOrdersController, AdminOrdersController],
+  providers: [
+    OrdersService,
+    VendorOrdersService,
+    InventoryReservationService,
+    OrderNumberGenerator,
+    OrderExpiryService,
+    PaymentIntegrationContractService,
+  ],
+  exports: [
+    OrdersService,
+    VendorOrdersService,
+    InventoryReservationService,
+    OrderExpiryService,
+    PaymentIntegrationContractService,
+  ],
+})
+export class OrdersModule {}

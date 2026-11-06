@@ -1,0 +1,578 @@
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { createHash } from 'node:crypto';
+import { AppException } from '../../../common/errors/app.exception.js';
+import { ErrorCode } from '../../../common/errors/error-code.js';
+import { PrismaService } from '../../../database/prisma.service.js';
+import { CheckoutType, OrderActorType, ParentOrderStatus, PaymentStatus, VendorOrderStatus } from '../../../generated/prisma/enums.js';
+import { CheckoutQuoteContractService } from '../../cart/contracts/checkout-quote.contract.js';
+import type { CancelOrderDto } from '../dto/vendor-order-actions.dto.js';
+import type { CreateOrderDto } from '../dto/create-order.dto.js';
+import type { OrderQueryDto } from '../dto/order-query.dto.js';
+import type {
+  OrderPaginationResponseDto,
+  OrderStatusHistoryResponseDto,
+  ParentOrderResponseDto,
+} from '../dto/order-response.dto.js';
+import { InventoryReservationService } from './inventory-reservation.service.js';
+import { OrderNumberGenerator } from './order-number.generator.js';
+
+@Injectable()
+export class OrdersService {
+  private readonly paymentTtlMinutes: number;
+  private readonly confirmationTtlHours: number;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly quoteContract: CheckoutQuoteContractService,
+    private readonly reservationService: InventoryReservationService,
+    private readonly orderNumberGen: OrderNumberGenerator,
+    config: ConfigService,
+  ) {
+    const payTtl = config.get<string | number>('ORDER_PAYMENT_TTL_MINUTES');
+    this.paymentTtlMinutes = payTtl ? Number(payTtl) : 15;
+    const confTtl = config.get<string | number>('ORDER_CONFIRMATION_TTL_HOURS');
+    this.confirmationTtlHours = confTtl ? Number(confTtl) : 24;
+  }
+
+  /**
+   * Tạo ParentOrder và các VendorOrder từ CheckoutQuote hợp lệ kèm Idempotency-Key.
+   */
+  async createOrder(
+    buyerId: string,
+    idempotencyKey: string | undefined,
+    dto: CreateOrderDto,
+  ): Promise<ParentOrderResponseDto> {
+    if (!idempotencyKey || idempotencyKey.trim().length === 0) {
+      throw new AppException(
+        ErrorCode.IDEMPOTENCY_KEY_REQUIRED,
+        'Yêu cầu truyền header Idempotency-Key để chống tạo đơn trùng lặp',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    const requestHash = createHash('sha256')
+      .update(JSON.stringify({ buyerId, checkoutQuoteId: dto.checkoutQuoteId }))
+      .digest('hex');
+
+    // 1. Kiểm tra Idempotency Record trước khi thực thi
+    const existingRecord = await this.prisma.orderIdempotencyRecord.findUnique({
+      where: {
+        buyerId_idempotencyKey: {
+          buyerId,
+          idempotencyKey,
+        },
+      },
+      select: { parentOrderId: true, requestHash: true },
+    });
+
+    if (existingRecord) {
+      if (existingRecord.requestHash === requestHash) {
+        // Trả về kết quả đơn hàng đã tạo trước đó
+        return this.getBuyerOrderDetail(buyerId, existingRecord.parentOrderId);
+      }
+      throw new AppException(
+        ErrorCode.IDEMPOTENCY_KEY_CONFLICT,
+        'Idempotency-Key đã được sử dụng cho một yêu cầu khác',
+        HttpStatus.CONFLICT,
+      );
+    }
+
+    // 2. Chạy tạo đơn trong một database transaction duy nhất
+    const createdOrderId = await this.prisma.$transaction(async (tx) => {
+      // Revalidate CheckoutQuote với sản phẩm, giá, tồn kho và Vendor eligibility
+      const quote = await this.quoteContract.validateQuoteForOrderCreation(dto.checkoutQuoteId, buyerId, tx);
+
+      const orderNumber = this.orderNumberGen.generateParentOrderNumber();
+      const now = new Date();
+
+      const isStock = quote.checkoutType === CheckoutType.IN_STOCK;
+      const initialParentStatus = isStock
+        ? ParentOrderStatus.PENDING_PAYMENT
+        : ParentOrderStatus.AWAITING_VENDOR_CONFIRMATION;
+      const initialPaymentStatus = isStock ? PaymentStatus.PENDING : PaymentStatus.NOT_REQUESTED;
+
+      const paymentExpiresAt = isStock ? new Date(now.getTime() + this.paymentTtlMinutes * 60 * 1000) : null;
+      const confirmationExpiresAt = !isStock
+        ? new Date(now.getTime() + this.confirmationTtlHours * 3600 * 1000)
+        : null;
+
+      // Tạo ParentOrder
+      const parentOrder = await tx.parentOrder.create({
+        data: {
+          orderNumber,
+          buyerId,
+          checkoutQuoteId: quote.id,
+          checkoutType: quote.checkoutType,
+          status: initialParentStatus,
+          paymentStatus: initialPaymentStatus,
+          merchandiseSubtotalVnd: BigInt(quote.merchandiseSubtotalVnd),
+          shippingFeeVnd: BigInt(quote.shippingFeeVnd),
+          totalVnd: BigInt(quote.totalVnd),
+          deliveryAddressSnapshot: quote.deliveryAddress as any,
+          paymentExpiresAt,
+          confirmationExpiresAt,
+        },
+      });
+
+      // Tạo các VendorOrder và OrderItems
+      const initialVendorStatus = isStock
+        ? VendorOrderStatus.PENDING_PAYMENT
+        : VendorOrderStatus.AWAITING_CONFIRMATION;
+
+      for (let idx = 0; idx < quote.vendorGroups.length; idx++) {
+        const vg = quote.vendorGroups[idx]!;
+        const voNumber = this.orderNumberGen.generateVendorOrderNumber(orderNumber, idx);
+
+        const vendorOrder = await tx.vendorOrder.create({
+          data: {
+            orderNumber: voNumber,
+            parentOrderId: parentOrder.id,
+            vendorId: vg.vendorId,
+            status: initialVendorStatus,
+            merchandiseSubtotalVnd: BigInt(vg.merchandiseSubtotalVnd),
+            shippingFeeVnd: BigInt(vg.shippingFeeVnd),
+            totalVnd: BigInt(vg.totalVnd),
+          },
+        });
+
+        for (const item of vg.items) {
+          const orderItem = await tx.orderItem.create({
+            data: {
+              vendorOrderId: vendorOrder.id,
+              productId: item.productId,
+              publishedRevisionId: item.publishedRevisionId,
+              productNameSnapshot: item.productNameSnapshot,
+              saleUnitSnapshot: item.saleUnitSnapshot,
+              unitPriceVnd: BigInt(item.unitPriceVnd),
+              quantity: item.quantity,
+              minimumOrderQuantitySnapshot: item.minimumOrderQuantitySnapshot,
+              lineSubtotalVnd: BigInt(item.lineSubtotalVnd),
+            },
+          });
+
+          // Đối với đơn IN_STOCK: Giữ tồn kho nguyên tử ngay khi tạo đơn
+          if (isStock) {
+            await this.reservationService.reserveStock(
+              tx,
+              orderItem.id,
+              item.productId,
+              item.quantity,
+              paymentExpiresAt || undefined,
+            );
+          }
+        }
+      }
+
+      // Đánh dấu CheckoutQuote đã được sử dụng
+      await this.quoteContract.markQuoteConsumed(quote.id, tx);
+
+      // Gỡ các sản phẩm đã mua khỏi Giỏ hàng của Buyer
+      const cart = await tx.cart.findUnique({ where: { buyerId } });
+      if (cart) {
+        const productIds = quote.items.map((i) => i.productId);
+        await tx.cartItem.deleteMany({
+          where: { cartId: cart.id, productId: { in: productIds } },
+        });
+      }
+
+      // Lưu bản ghi Idempotency Record
+      await tx.orderIdempotencyRecord.create({
+        data: {
+          buyerId,
+          idempotencyKey,
+          requestHash,
+          parentOrderId: parentOrder.id,
+        },
+      });
+
+      // Ghi nhật ký trạng thái đầu tiên
+      await tx.orderStatusHistory.create({
+        data: {
+          parentOrderId: parentOrder.id,
+          actorType: OrderActorType.BUYER,
+          actorUserId: buyerId,
+          previousStatus: 'NONE',
+          newStatus: initialParentStatus,
+          reason: 'Khởi tạo đơn hàng từ báo giá thanh toán',
+        },
+      });
+
+      return parentOrder.id;
+    });
+
+    return this.getBuyerOrderDetail(buyerId, createdOrderId);
+  }
+
+  /**
+   * Danh sách đơn hàng của Buyer hiện tại.
+   */
+  async listBuyerOrders(buyerId: string, query: OrderQueryDto): Promise<OrderPaginationResponseDto> {
+    const where: any = { buyerId };
+    if (query.checkoutType) where.checkoutType = query.checkoutType;
+    if (query.status) where.status = query.status;
+    if (query.fromDate || query.toDate) {
+      where.createdAt = {};
+      if (query.fromDate) where.createdAt.gte = new Date(query.fromDate);
+      if (query.toDate) where.createdAt.lte = new Date(query.toDate);
+    }
+
+    const page = Math.max(1, query.page || 1);
+    const limit = Math.min(100, Math.max(1, query.limit || 20));
+    const skip = (page - 1) * limit;
+
+    const [total, orders] = await Promise.all([
+      this.prisma.parentOrder.count({ where }),
+      this.prisma.parentOrder.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          vendorOrders: {
+            include: {
+              vendor: { select: { id: true, displayName: true } },
+              items: true,
+            },
+          },
+        },
+      }),
+    ]);
+
+    return {
+      items: orders.map((o) => this.mapParentOrder(o)),
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit) || 1,
+    };
+  }
+
+  /**
+   * Xem chi tiết đơn hàng của Buyer.
+   */
+  async getBuyerOrderDetail(buyerId: string, orderId: string): Promise<ParentOrderResponseDto> {
+    const order = await this.prisma.parentOrder.findUnique({
+      where: { id: orderId },
+      include: {
+        vendorOrders: {
+          include: {
+            vendor: { select: { id: true, displayName: true } },
+            items: true,
+          },
+        },
+      },
+    });
+
+    if (!order) {
+      throw new AppException(ErrorCode.ORDER_NOT_FOUND, 'Không tìm thấy đơn hàng', HttpStatus.NOT_FOUND);
+    }
+
+    if (order.buyerId !== buyerId) {
+      throw new AppException(ErrorCode.FORBIDDEN, 'Bạn không có quyền truy cập đơn hàng này', HttpStatus.FORBIDDEN);
+    }
+
+    return this.mapParentOrder(order);
+  }
+
+  /**
+   * Xem lịch sử trạng thái của đơn hàng cho Buyer.
+   */
+  async getBuyerOrderHistory(buyerId: string, orderId: string): Promise<OrderStatusHistoryResponseDto[]> {
+    const order = await this.prisma.parentOrder.findUnique({
+      where: { id: orderId },
+      select: { buyerId: true },
+    });
+
+    if (!order) {
+      throw new AppException(ErrorCode.ORDER_NOT_FOUND, 'Không tìm thấy đơn hàng', HttpStatus.NOT_FOUND);
+    }
+
+    if (order.buyerId !== buyerId) {
+      throw new AppException(ErrorCode.FORBIDDEN, 'Bạn không có quyền truy cập lịch sử đơn hàng này', HttpStatus.FORBIDDEN);
+    }
+
+    const history = await this.prisma.orderStatusHistory.findMany({
+      where: { parentOrderId: orderId },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return history.map((h) => ({
+      id: h.id,
+      actorType: h.actorType,
+      previousStatus: h.previousStatus,
+      newStatus: h.newStatus,
+      reason: h.reason,
+      createdAt: h.createdAt.toISOString(),
+    }));
+  }
+
+  /**
+   * Xem lịch sử trạng thái của đơn hàng cho Admin.
+   */
+  async getAdminOrderHistory(orderId: string): Promise<OrderStatusHistoryResponseDto[]> {
+    const order = await this.prisma.parentOrder.findUnique({
+      where: { id: orderId },
+      select: { id: true },
+    });
+
+    if (!order) {
+      throw new AppException(ErrorCode.ORDER_NOT_FOUND, 'Không tìm thấy đơn hàng', HttpStatus.NOT_FOUND);
+    }
+
+    const history = await this.prisma.orderStatusHistory.findMany({
+      where: { parentOrderId: orderId },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return history.map((h) => ({
+      id: h.id,
+      actorType: h.actorType,
+      previousStatus: h.previousStatus,
+      newStatus: h.newStatus,
+      reason: h.reason,
+      createdAt: h.createdAt.toISOString(),
+    }));
+  }
+
+  /**
+   * Buyer tự hủy đơn hàng (chỉ khi đơn chưa thanh toán hoặc đang chờ Vendor confirm).
+   */
+  async cancelOrderByBuyer(buyerId: string, orderId: string, dto?: CancelOrderDto): Promise<ParentOrderResponseDto> {
+    return this.prisma.$transaction(async (tx) => {
+      const order = await tx.parentOrder.findUnique({
+        where: { id: orderId },
+      });
+
+      if (!order) {
+        throw new AppException(ErrorCode.ORDER_NOT_FOUND, 'Không tìm thấy đơn hàng', HttpStatus.NOT_FOUND);
+      }
+
+      if (order.buyerId !== buyerId) {
+        throw new AppException(ErrorCode.FORBIDDEN, 'Bạn không có quyền hủy đơn hàng này', HttpStatus.FORBIDDEN);
+      }
+
+      // Kiểm tra trạng thái cho phép hủy
+      const cancellableStatuses: ParentOrderStatus[] = [
+        ParentOrderStatus.PENDING_PAYMENT,
+        ParentOrderStatus.AWAITING_VENDOR_CONFIRMATION,
+        ParentOrderStatus.READY_FOR_PAYMENT,
+      ];
+
+      if (!cancellableStatuses.includes(order.status) || order.paymentStatus === PaymentStatus.SUCCEEDED) {
+        throw new AppException(
+          ErrorCode.ORDER_NOT_CANCELLABLE,
+          `Đơn hàng đang ở trạng thái "${order.status}", người mua không thể hủy trực tiếp`,
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+
+      // Cập nhật trạng thái sang CANCELLED
+      await tx.parentOrder.update({
+        where: { id: orderId },
+        data: { status: ParentOrderStatus.CANCELLED },
+      });
+
+      await tx.vendorOrder.updateMany({
+        where: { parentOrderId: orderId },
+        data: { status: VendorOrderStatus.CANCELLED },
+      });
+
+      // Giải phóng tồn kho đã giữ (nếu có)
+      await this.reservationService.releaseReservationsForOrder(tx, orderId);
+
+      // Ghi nhật ký trạng thái
+      await tx.orderStatusHistory.create({
+        data: {
+          parentOrderId: orderId,
+          actorType: OrderActorType.BUYER,
+          actorUserId: buyerId,
+          previousStatus: order.status,
+          newStatus: ParentOrderStatus.CANCELLED,
+          reason: dto?.reason || 'Người mua tự hủy đơn hàng',
+        },
+      });
+
+      const updated = await tx.parentOrder.findUniqueOrThrow({
+        where: { id: orderId },
+        include: {
+          vendorOrders: {
+            include: {
+              vendor: { select: { id: true, displayName: true } },
+              items: true,
+            },
+          },
+        },
+      });
+
+      return this.mapParentOrder(updated);
+    });
+  }
+
+  /**
+   * Danh sách đơn hàng dành cho Quản trị viên (Admin).
+   */
+  async listAdminOrders(query: OrderQueryDto): Promise<OrderPaginationResponseDto> {
+    const where: any = {};
+    if (query.checkoutType) where.checkoutType = query.checkoutType;
+    if (query.status) where.status = query.status;
+    if (query.fromDate || query.toDate) {
+      where.createdAt = {};
+      if (query.fromDate) where.createdAt.gte = new Date(query.fromDate);
+      if (query.toDate) where.createdAt.lte = new Date(query.toDate);
+    }
+
+    const page = Math.max(1, query.page || 1);
+    const limit = Math.min(100, Math.max(1, query.limit || 20));
+    const skip = (page - 1) * limit;
+
+    const [total, orders] = await Promise.all([
+      this.prisma.parentOrder.count({ where }),
+      this.prisma.parentOrder.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          vendorOrders: {
+            include: {
+              vendor: { select: { id: true, displayName: true } },
+              items: true,
+            },
+          },
+        },
+      }),
+    ]);
+
+    return {
+      items: orders.map((o) => this.mapParentOrder(o)),
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit) || 1,
+    };
+  }
+
+  /**
+   * Xem chi tiết đơn hàng cho Admin.
+   */
+  async getAdminOrderDetail(orderId: string): Promise<ParentOrderResponseDto> {
+    const order = await this.prisma.parentOrder.findUnique({
+      where: { id: orderId },
+      include: {
+        vendorOrders: {
+          include: {
+            vendor: { select: { id: true, displayName: true } },
+            items: true,
+          },
+        },
+      },
+    });
+
+    if (!order) {
+      throw new AppException(ErrorCode.ORDER_NOT_FOUND, 'Không tìm thấy đơn hàng', HttpStatus.NOT_FOUND);
+    }
+
+    return this.mapParentOrder(order);
+  }
+
+  /**
+   * Admin hủy đơn hàng khẩn cấp (kèm lý do và ghi nhận nghĩa vụ hoàn tiền nếu đã thanh toán).
+   */
+  async cancelOrderByAdmin(adminUserId: string, orderId: string, reason: string): Promise<ParentOrderResponseDto> {
+    return this.prisma.$transaction(async (tx) => {
+      const order = await tx.parentOrder.findUnique({ where: { id: orderId } });
+      if (!order) {
+        throw new AppException(ErrorCode.ORDER_NOT_FOUND, 'Không tìm thấy đơn hàng', HttpStatus.NOT_FOUND);
+      }
+
+      if (order.status === ParentOrderStatus.CANCELLED) {
+        throw new AppException(ErrorCode.CONFLICT, 'Đơn hàng đã bị hủy trước đó', HttpStatus.CONFLICT);
+      }
+
+      const isPaid = order.paymentStatus === PaymentStatus.SUCCEEDED;
+
+      await tx.parentOrder.update({
+        where: { id: orderId },
+        data: {
+          status: ParentOrderStatus.CANCELLED,
+          paymentStatus: isPaid ? PaymentStatus.REFUND_REQUIRED : order.paymentStatus,
+        },
+      });
+
+      await tx.vendorOrder.updateMany({
+        where: { parentOrderId: orderId },
+        data: { status: VendorOrderStatus.CANCELLED },
+      });
+
+      // Giải phóng kho đã giữ
+      await this.reservationService.releaseReservationsForOrder(tx, orderId);
+
+      await tx.orderStatusHistory.create({
+        data: {
+          parentOrderId: orderId,
+          actorType: OrderActorType.ADMIN,
+          actorUserId: adminUserId,
+          previousStatus: order.status,
+          newStatus: ParentOrderStatus.CANCELLED,
+          reason: `Quản trị viên hủy đơn: ${reason}${isPaid ? ' (Yêu cầu ghi nhận hoàn tiền cho Buyer)' : ''}`,
+        },
+      });
+
+      const updated = await tx.parentOrder.findUniqueOrThrow({
+        where: { id: orderId },
+        include: {
+          vendorOrders: {
+            include: {
+              vendor: { select: { id: true, displayName: true } },
+              items: true,
+            },
+          },
+        },
+      });
+
+      return this.mapParentOrder(updated);
+    });
+  }
+
+  private mapParentOrder(o: any): ParentOrderResponseDto {
+    return {
+      id: o.id,
+      orderNumber: o.orderNumber,
+      buyerId: o.buyerId,
+      checkoutType: o.checkoutType,
+      status: o.status,
+      paymentStatus: o.paymentStatus,
+      merchandiseSubtotalVnd: Number(o.merchandiseSubtotalVnd),
+      shippingFeeVnd: Number(o.shippingFeeVnd),
+      totalVnd: Number(o.totalVnd),
+      deliveryAddress: o.deliveryAddressSnapshot,
+      paymentExpiresAt: o.paymentExpiresAt ? o.paymentExpiresAt.toISOString() : null,
+      confirmationExpiresAt: o.confirmationExpiresAt ? o.confirmationExpiresAt.toISOString() : null,
+      createdAt: o.createdAt.toISOString(),
+      vendorOrders: (o.vendorOrders || []).map((vo: any) => ({
+        id: vo.id,
+        orderNumber: vo.orderNumber,
+        vendorId: vo.vendorId,
+        vendorDisplayName: vo.vendor?.displayName || 'Nhà cung cấp',
+        status: vo.status,
+        merchandiseSubtotalVnd: Number(vo.merchandiseSubtotalVnd),
+        shippingFeeVnd: Number(vo.shippingFeeVnd),
+        totalVnd: Number(vo.totalVnd),
+        confirmedAt: vo.confirmedAt ? vo.confirmedAt.toISOString() : null,
+        rejectionReason: vo.rejectionReason,
+        estimatedReadyAt: vo.estimatedReadyAt ? vo.estimatedReadyAt.toISOString() : null,
+        vendorNote: vo.vendorNote,
+        items: (vo.items || []).map((it: any) => ({
+          id: it.id,
+          productId: it.productId,
+          productNameSnapshot: it.productNameSnapshot,
+          saleUnitSnapshot: it.saleUnitSnapshot,
+          unitPriceVnd: Number(it.unitPriceVnd),
+          quantity: Number(it.quantity),
+          lineSubtotalVnd: Number(it.lineSubtotalVnd),
+        })),
+      })),
+    };
+  }
+}

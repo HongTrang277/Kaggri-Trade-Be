@@ -185,7 +185,7 @@ describe('CheckoutService', () => {
 
     const result = await service.preview('b-1', { deliveryAddress });
     expect(result.totalQuotes).toBe(1);
-    const quote = result.quotes[0];
+    const quote = result.quotes[0]!;
     expect(quote.checkoutType).toBe(CheckoutType.IN_STOCK);
     expect(quote.vendorGroups.length).toBe(2);
     expect(quote.merchandiseSubtotalVnd).toBe(360000); // 160000 + 200000
