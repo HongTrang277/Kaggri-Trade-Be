@@ -16,7 +16,7 @@ export class PublicProductResponseDto {
   @ApiProperty({ type: 'object', additionalProperties: true }) category!: object;
   @ApiProperty({ type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, url: { type: 'string' }, altText: { type: 'string', nullable: true }, isMain: { type: 'boolean' } } } }) images!: object[];
   @ApiProperty({ type: 'object', properties: { availableQuantity: { type: 'number' }, availability: { type: 'string', enum: ['IN_STOCK', 'PREORDER_AVAILABLE', 'OUT_OF_STOCK'] } } }) inventory!: object;
-  @ApiProperty({ type: 'object', properties: { displayName: { type: 'string' }, businessType: { type: 'string' }, province: { type: 'string' }, businessDescription: { type: 'string' } } }) vendor!: object;
+  @ApiProperty({ type: 'object', properties: { displayName: { type: 'string' }, logoUrl: { type: 'string', nullable: true }, coverImageUrl: { type: 'string', nullable: true }, businessType: { type: 'string' }, province: { type: 'string' }, businessDescription: { type: 'string' } } }) vendor!: object;
 }
 export class ProductCatalogResponseDto {
   @ApiProperty({ type: [PublicProductResponseDto] }) items!: PublicProductResponseDto[];

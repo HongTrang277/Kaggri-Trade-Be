@@ -177,6 +177,8 @@ model VendorProfile {
   id             String               @id @default(uuid()) @db.Uuid
   userId         String               @unique @db.Uuid
   displayName    String?              @db.VarChar(200)
+  logoUrl        String?              @db.VarChar(1000)
+  coverImageUrl  String?              @db.VarChar(1000)
   approvalStatus VendorApprovalStatus @default(NOT_SUBMITTED)
   createdAt      DateTime             @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime             @updatedAt @db.Timestamptz(3)
@@ -274,7 +276,7 @@ model ProductRevision {
 model ProductImage {
   id String @id @default(uuid()) @db.Uuid
   revisionId String @db.Uuid
-  storageKey String @db.VarChar(500)
+  storageKey String @db.VarChar(1000)
   mimeType String @db.VarChar(100)
   sizeBytes Int
   sha256Hash String @db.Char(64)
@@ -346,6 +348,8 @@ model VendorApplication {
   registrationNumber     String?                 @db.VarChar(100)
   taxCode                String?                 @db.VarChar(64)
   businessDescription    String?                 @db.Text
+  logoUrl                String?                 @db.VarChar(1000)
+  coverImageUrl          String?                 @db.VarChar(1000)
   status                 VendorApplicationStatus @default(DRAFT)
   submittedAt            DateTime?               @db.Timestamptz(3)
   approvedAt             DateTime?               @db.Timestamptz(3)

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
@@ -62,7 +62,11 @@ export class PublicProductsController {
   constructor(private readonly service: ProductsService) {}
   @ApiDataResponse(ProductCatalogResponseDto, 200, 'Danh sách sản phẩm đã duyệt và thông tin phân trang')
   @Public() @Get() @ApiOperation({ summary: 'Tìm kiếm sản phẩm đã duyệt của nhà cung cấp đủ điều kiện' }) list(@Query() q: PageQueryDto) { return this.service.catalog(q); }
-  @Public() @Get(':productId/images/:imageId') @ApiOperation({ summary: 'Xem ảnh thuộc revision đang công khai' }) async image(@Param('productId') p: string, @Param('imageId') i: string) { const f = await this.service.publicImage(p, i); return new StreamableFile(f.data, { type: f.mimeType }); }
+  @Public() @Get(':productId/images/:imageId') @ApiOperation({ summary: 'Xem ảnh thuộc revision đang công khai' }) async image(@Param('productId') p: string, @Param('imageId') i: string, @Res({ passthrough: true }) res: any) {
+    const f: any = await this.service.publicImage(p, i);
+    if (f.redirectUrl) return res.redirect(f.redirectUrl);
+    return new StreamableFile(f.data, { type: f.mimeType });
+  }
   @ApiDataResponse(PublicProductResponseDto, 200, 'Sản phẩm công khai, không bao gồm thông tin riêng tư của Vendor')
   @Public() @Get(':slug') @ApiOperation({ summary: 'Xem chi tiết sản phẩm công khai theo slug' }) detail(@Param('slug') slug: string) { return this.service.publicDetail(slug); }
 }
