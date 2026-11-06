@@ -120,15 +120,15 @@ src/modules/orders/
 
 ## 4. Tổng kết Danh sách API Module 5
 
-### 4.1. Dành cho Người mua (Role: `BUYER`) — Prefix: `/buyer/orders`
+### 4.1. Dành cho Người mua (Role: `BUYER`) — Prefix: `/orders`
 
 | Phương thức | Đường dẫn API | Header / Params / Body | Mô tả chức năng |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/buyer/orders` | **Header**: `Idempotency-Key` (bắt buộc)<br>**Body**: `{ "checkoutQuoteId": "uuid" }` | Đặt hàng từ báo giá checkout. Tự động sinh `ParentOrder` và các `VendorOrder`. Giữ kho nguyên tử nếu là đơn `IN_STOCK`. Xóa hàng đã mua khỏi giỏ hàng. |
-| `GET` | `/buyer/orders` | **Query**: `status`, `fromDate`, `toDate`, `page`, `limit` | Lấy danh sách lịch sử đơn hàng của chính người mua kèm phân trang. |
-| `GET` | `/buyer/orders/:id` | **Param**: `id` (ParentOrder UUID) | Xem thông tin chi tiết đơn hàng (bao gồm danh sách đơn con theo Vendor, từng sản phẩm, địa chỉ và lịch sử trạng thái). |
-| `POST` | `/buyer/orders/:id/cancel` | **Param**: `id`<br>**Body**: `{ "reason": "string" }` (tùy chọn) | Người mua chủ động hủy đơn hàng (chỉ áp dụng khi đơn chưa thanh toán hoặc đang chờ Vendor xác nhận). Tự động giải phóng tồn kho đã giữ. |
-| `GET` | `/buyer/orders/:id/status-history` | **Param**: `id` | Xem toàn bộ dòng thời gian và nhật ký thay đổi trạng thái của đơn hàng. |
+| `POST` | `/orders` | **Header**: `Idempotency-Key` (bắt buộc)<br>**Body**: `{ "checkoutQuoteId": "uuid" }` | Đặt hàng từ báo giá checkout. Tự động sinh `ParentOrder` và các `VendorOrder`. Giữ kho nguyên tử nếu là đơn `IN_STOCK`. Xóa hàng đã mua khỏi giỏ hàng. |
+| `GET` | `/orders` | **Query**: `status`, `fromDate`, `toDate`, `page`, `limit` | Lấy danh sách lịch sử đơn hàng của chính người mua kèm phân trang. |
+| `GET` | `/orders/:orderId` | **Param**: `orderId` (ParentOrder UUID) | Xem thông tin chi tiết đơn hàng (bao gồm danh sách đơn con theo Vendor, từng sản phẩm, địa chỉ và lịch sử trạng thái). |
+| `POST` | `/orders/:orderId/cancel` | **Param**: `orderId`<br>**Body**: `{ "reason": "string" }` (tùy chọn) | Người mua chủ động hủy đơn hàng (chỉ áp dụng khi đơn chưa thanh toán hoặc đang chờ Vendor xác nhận). Tự động giải phóng tồn kho đã giữ. |
+| `GET` | `/orders/:orderId/history` | **Param**: `orderId` | Xem toàn bộ dòng thời gian và nhật ký thay đổi trạng thái của đơn hàng. |
 
 ---
 
