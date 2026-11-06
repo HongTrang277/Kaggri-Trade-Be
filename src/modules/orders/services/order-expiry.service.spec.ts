@@ -10,6 +10,7 @@ describe('OrderExpiryService', () => {
       },
       $transaction: vi.fn().mockImplementation(async (cb) => {
         const tx: any = {
+          $queryRaw: vi.fn().mockResolvedValue([]),
           parentOrder: {
             findUnique: vi.fn(),
             update: vi.fn(),
@@ -42,6 +43,7 @@ describe('OrderExpiryService', () => {
 
     prisma.$transaction.mockImplementation(async (cb: any) => {
       const tx: any = {
+        $queryRaw: vi.fn().mockResolvedValue([]),
         parentOrder: {
           findUnique: vi.fn().mockResolvedValue({
             id: 'po-1',
@@ -73,6 +75,7 @@ describe('OrderExpiryService', () => {
 
     prisma.$transaction.mockImplementation(async (cb: any) => {
       const tx: any = {
+        $queryRaw: vi.fn().mockResolvedValue([]),
         parentOrder: {
           findUnique: vi.fn().mockResolvedValue({
             id: 'po-pre-1',
@@ -92,5 +95,40 @@ describe('OrderExpiryService', () => {
 
     const count = await service.processExpiredPreorders();
     expect(count).toBe(1);
+  });
+
+  describe('không ghi đè đơn đã kết thúc', () => {
+    const run = async (locked: Record<string, unknown>) => {
+      const { service, prisma, reservationService } = makeService();
+      prisma.parentOrder.findMany.mockResolvedValue([{ id: 'po-1', orderNumber: 'PO-1' }]);
+      const tx: any = {
+        $queryRaw: vi.fn().mockResolvedValue([]),
+        parentOrder: { findUnique: vi.fn().mockResolvedValue(locked), update: vi.fn() },
+        vendorOrder: { updateMany: vi.fn() },
+        orderStatusHistory: { create: vi.fn() },
+      };
+      prisma.$transaction.mockImplementation(async (cb: any) => cb(tx));
+      const count = await service.processExpiredPaymentOrders();
+      return { count, tx, reservationService };
+    };
+
+    it('đơn đã bị hủy trong lúc quét không bị đổi thành PAYMENT_EXPIRED', async () => {
+      const { count, tx, reservationService } = await run({ status: ParentOrderStatus.CANCELLED, paymentStatus: 'PENDING', paymentExpiresAt: new Date(0) });
+      expect(count).toBe(0);
+      expect(tx.parentOrder.update).not.toHaveBeenCalled();
+      expect(reservationService.releaseReservationsForOrder).not.toHaveBeenCalled();
+    });
+
+    it('đơn đã thanh toán trong lúc quét không bị hết hạn', async () => {
+      const { count, tx } = await run({ status: ParentOrderStatus.PAID, paymentStatus: 'SUCCEEDED', paymentExpiresAt: new Date(0) });
+      expect(count).toBe(0);
+      expect(tx.parentOrder.update).not.toHaveBeenCalled();
+    });
+
+    it('giữ nghĩa vụ hoàn tiền nếu tiền đã về trước khi đơn được quét hết hạn', async () => {
+      const { count, tx } = await run({ status: ParentOrderStatus.PENDING_PAYMENT, paymentStatus: 'REFUND_REQUIRED', paymentExpiresAt: new Date(0) });
+      expect(count).toBe(1);
+      expect(tx.parentOrder.update.mock.calls[0][0].data).toMatchObject({ status: ParentOrderStatus.PAYMENT_EXPIRED, paymentStatus: 'REFUND_REQUIRED' });
+    });
   });
 });

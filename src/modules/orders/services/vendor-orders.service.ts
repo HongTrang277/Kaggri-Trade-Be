@@ -6,7 +6,9 @@ import { OrderActorType, ParentOrderStatus, PaymentStatus, ReservationStatus, Ve
 import type { ConfirmPreorderDto, RejectPreorderDto } from '../dto/vendor-order-actions.dto.js';
 import type { VendorOrderQueryDto } from '../dto/order-query.dto.js';
 import type { VendorOrderPaginationResponseDto, VendorOrderResponseDto } from '../dto/order-response.dto.js';
+import type { PrismaTransactionClient } from '../../cart/contracts/checkout-quote.contract.js';
 import { InventoryReservationService } from './inventory-reservation.service.js';
+import { lockParentOrder } from './order-lock.js';
 
 @Injectable()
 export class VendorOrdersService {
@@ -96,6 +98,7 @@ export class VendorOrdersService {
     const vendor = await this.getVendorProfile(vendorUserId);
 
     return this.prisma.$transaction(async (tx) => {
+      await this.lockOrderOfVendorOrder(tx, vendorOrderId);
       const vo = await tx.vendorOrder.findUnique({
         where: { id: vendorOrderId },
         include: { parentOrder: true },
@@ -202,6 +205,7 @@ export class VendorOrdersService {
     const vendor = await this.getVendorProfile(vendorUserId);
 
     return this.prisma.$transaction(async (tx) => {
+      await this.lockOrderOfVendorOrder(tx, vendorOrderId);
       const vo = await tx.vendorOrder.findUnique({
         where: { id: vendorOrderId },
         include: { parentOrder: true },
@@ -274,6 +278,7 @@ export class VendorOrdersService {
     const vendor = await this.getVendorProfile(vendorUserId);
 
     return this.prisma.$transaction(async (tx) => {
+      await this.lockOrderOfVendorOrder(tx, vendorOrderId);
       const vo = await tx.vendorOrder.findUnique({
         where: { id: vendorOrderId },
         include: { parentOrder: true },
@@ -472,6 +477,14 @@ export class VendorOrdersService {
 
       return this.mapVendorOrder(updatedVo);
     });
+  }
+
+  private async lockOrderOfVendorOrder(tx: PrismaTransactionClient, vendorOrderId: string): Promise<void> {
+    const vendorOrder = await tx.vendorOrder.findUnique({
+      where: { id: vendorOrderId },
+      select: { parentOrderId: true },
+    });
+    if (vendorOrder?.parentOrderId) await lockParentOrder(tx, vendorOrder.parentOrderId);
   }
 
   private async getVendorProfile(userId: string) {

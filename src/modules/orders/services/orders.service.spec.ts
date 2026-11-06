@@ -38,6 +38,7 @@ describe('OrdersService', () => {
       },
       $transaction: vi.fn().mockImplementation(async (cb) => {
         const tx: any = {
+          $queryRaw: vi.fn().mockResolvedValue([]),
           parentOrder: {
             create: vi.fn().mockImplementation(({ data }) =>
               Promise.resolve({
@@ -284,6 +285,7 @@ describe('OrdersService', () => {
 
     prisma.$transaction.mockImplementation(async (cb: any) => {
       const tx: any = {
+        $queryRaw: vi.fn().mockResolvedValue([]),
         parentOrder: {
           findUnique: vi.fn().mockResolvedValue({
             id: 'po-1',
@@ -351,6 +353,7 @@ describe('OrdersService', () => {
 
     prisma.$transaction.mockImplementation(async (cb: any) => {
       const tx: any = {
+        $queryRaw: vi.fn().mockResolvedValue([]),
         parentOrder: {
           findUnique: vi.fn().mockResolvedValue({
             id: 'po-1',

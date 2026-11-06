@@ -1,5 +1,5 @@
 import { MiddlewareConsumer, Module, type NestModule } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConditionalModule, ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller.js';
@@ -19,6 +19,9 @@ import { VendorEligibilityModule } from './modules/vendor-eligibility/vendor-eli
 import { ProductsModule } from './modules/products/products.module.js';
 import { CartModule } from './modules/cart/cart.module.js';
 import { OrdersModule } from './modules/orders/orders.module.js';
+import { MockPaymentsDevModule } from './modules/payments/mock-payments-dev.module.js';
+import { isMockPaymentEnabled } from './modules/payments/mock-payment.config.js';
+import { PaymentsModule } from './modules/payments/payments.module.js';
 
 @Module({
   imports: [
@@ -34,6 +37,9 @@ import { OrdersModule } from './modules/orders/orders.module.js';
     ProductsModule,
     CartModule,
     OrdersModule,
+    PaymentsModule,
+    // Simulation routes are not registered at all unless explicitly allowed.
+    ConditionalModule.registerWhen(MockPaymentsDevModule, (env) => isMockPaymentEnabled(env)),
   ],
   controllers: [AppController],
   providers: [

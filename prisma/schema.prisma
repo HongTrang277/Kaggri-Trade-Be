@@ -154,6 +154,9 @@ model User {
   checkoutQuotes       CheckoutQuote[]
   parentOrders         ParentOrder[]
   orderStatusHistory   OrderStatusHistory[]
+  payments             Payment[]
+  approvedRefunds      PaymentRefund[]      @relation("RefundApprover")
+  paymentAuditEvents   PaymentAuditEvent[]
 
   @@index([role, accountStatus])
   @@map("users")
@@ -694,6 +697,7 @@ model ParentOrder {
   vendorOrders            VendorOrder[]
   statusHistory           OrderStatusHistory[]
   idempotencyRecords      OrderIdempotencyRecord[]
+  payment                 Payment?
 
   @@index([buyerId, status])
   @@index([status, paymentExpiresAt])
@@ -721,6 +725,8 @@ model VendorOrder {
   vendor                 VendorProfile        @relation(fields: [vendorId], references: [id], onDelete: Restrict)
   items                  OrderItem[]
   statusHistory          OrderStatusHistory[]
+  paymentAllocations     PaymentAllocation[]
+  refundAllocations      PaymentRefundAllocation[]
 
   @@index([parentOrderId])
   @@index([vendorId, status])
@@ -798,4 +804,239 @@ model OrderIdempotencyRecord {
   @@unique([buyerId, idempotencyKey])
   @@index([parentOrderId])
   @@map("order_idempotency_records")
+}
+
+enum PaymentProviderCode {
+  MOCK
+}
+
+/// Tổng hợp nghĩa vụ thu tiền của một ParentOrder. Không đồng nhất với PaymentAttempt.
+enum PaymentSummaryStatus {
+  UNPAID
+  PENDING
+  PAID
+  PARTIALLY_REFUNDED
+  REFUNDED
+  REFUND_REQUIRED
+  CLOSED
+}
+
+enum PaymentAttemptStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  EXPIRED
+}
+
+enum PaymentTransactionType {
+  PAYMENT_CAPTURE
+  PAYMENT_REFUND
+}
+
+enum PaymentTransactionStatus {
+  SUCCEEDED
+  FAILED
+}
+
+enum PaymentEventType {
+  PAYMENT_SUCCESS
+  PAYMENT_FAILURE
+  PAYMENT_PENDING
+  PAYMENT_EXPIRED
+}
+
+enum PaymentEventProcessingStatus {
+  PROCESSED
+  IGNORED
+  RECONCILIATION_REQUIRED
+}
+
+enum PaymentReconciliationReason {
+  LATE_SUCCESS_ORDER_NOT_PAYABLE
+  AMOUNT_MISMATCH
+  DUPLICATE_CAPTURE
+  SUCCESS_AFTER_FAILURE
+  ALLOCATION_MISMATCH
+}
+
+enum PaymentRefundStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+model Payment {
+  id                     String                       @id @default(uuid()) @db.Uuid
+  parentOrderId          String                       @unique @db.Uuid
+  buyerId                String                       @db.Uuid
+  amountVnd              BigInt
+  currency               String                       @default("VND") @db.VarChar(3)
+  status                 PaymentSummaryStatus         @default(UNPAID)
+  successfulAttemptId    String?                      @unique @db.Uuid
+  paidAt                 DateTime?                    @db.Timestamptz(3)
+  requiresReconciliation Boolean                      @default(false)
+  reconciliationReason   PaymentReconciliationReason?
+  createdAt              DateTime                     @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime                     @updatedAt @db.Timestamptz(3)
+  parentOrder            ParentOrder                  @relation(fields: [parentOrderId], references: [id], onDelete: Restrict)
+  buyer                  User                         @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+  successfulAttempt      PaymentAttempt?              @relation("PaymentSuccessfulAttempt", fields: [successfulAttemptId], references: [id], onDelete: Restrict)
+  attempts               PaymentAttempt[]             @relation("PaymentAttempts")
+  transactions           PaymentTransaction[]
+  events                 PaymentEvent[]
+  allocations            PaymentAllocation[]
+  refunds                PaymentRefund[]
+  auditEvents            PaymentAuditEvent[]
+
+  @@index([buyerId, createdAt])
+  @@index([status, createdAt])
+  @@index([requiresReconciliation])
+  @@map("payments")
+}
+
+model PaymentAttempt {
+  id                String               @id @default(uuid()) @db.Uuid
+  paymentId         String               @db.Uuid
+  provider          PaymentProviderCode
+  providerReference String               @db.VarChar(120)
+  idempotencyKey    String               @db.VarChar(128)
+  status            PaymentAttemptStatus @default(PENDING)
+  amountVnd         BigInt
+  expiresAt         DateTime             @db.Timestamptz(3)
+  completedAt       DateTime?            @db.Timestamptz(3)
+  failureCode       String?              @db.VarChar(60)
+  createdAt         DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime             @updatedAt @db.Timestamptz(3)
+  payment           Payment              @relation("PaymentAttempts", fields: [paymentId], references: [id], onDelete: Restrict)
+  successfulFor     Payment?             @relation("PaymentSuccessfulAttempt")
+  transactions      PaymentTransaction[]
+  events            PaymentEvent[]
+
+  @@unique([provider, providerReference])
+  @@unique([paymentId, idempotencyKey])
+  @@index([paymentId, createdAt])
+  @@index([status, expiresAt])
+  @@map("payment_attempts")
+}
+
+model PaymentTransaction {
+  id                    String                   @id @default(uuid()) @db.Uuid
+  paymentId             String                   @db.Uuid
+  attemptId             String?                  @db.Uuid
+  refundId              String?                  @db.Uuid
+  provider              PaymentProviderCode
+  providerTransactionId String                   @db.VarChar(150)
+  transactionType       PaymentTransactionType
+  amountVnd             BigInt
+  status                PaymentTransactionStatus
+  occurredAt            DateTime                 @db.Timestamptz(3)
+  recordedAt            DateTime                 @default(now()) @db.Timestamptz(3)
+  metadata              Json?
+  payment               Payment                  @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  attempt               PaymentAttempt?          @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  refund                PaymentRefund?           @relation(fields: [refundId], references: [id], onDelete: Restrict)
+
+  @@unique([provider, transactionType, providerTransactionId])
+  @@index([paymentId, occurredAt])
+  @@map("payment_transactions")
+}
+
+model PaymentEvent {
+  id                String                       @id @default(uuid()) @db.Uuid
+  paymentId         String                       @db.Uuid
+  attemptId         String                       @db.Uuid
+  provider          PaymentProviderCode
+  providerEventId   String                       @db.VarChar(180)
+  eventType         PaymentEventType
+  processingStatus  PaymentEventProcessingStatus
+  occurredAt        DateTime                     @db.Timestamptz(3)
+  receivedAt        DateTime                     @default(now()) @db.Timestamptz(3)
+  processedAt       DateTime?                    @db.Timestamptz(3)
+  sanitizedMetadata Json?
+  payment           Payment                      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  attempt           PaymentAttempt               @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+
+  @@unique([provider, providerEventId])
+  @@index([paymentId, receivedAt])
+  @@index([processingStatus])
+  @@map("payment_events")
+}
+
+/// Phân bổ khoản thu theo VendorOrder. KHÔNG phải bản ghi Vendor đã được thanh toán (Module 9).
+model PaymentAllocation {
+  id                   String      @id @default(uuid()) @db.Uuid
+  paymentId            String      @db.Uuid
+  vendorOrderId        String      @db.Uuid
+  merchandiseAmountVnd BigInt
+  shippingAmountVnd    BigInt
+  totalAllocatedVnd    BigInt
+  createdAt            DateTime    @default(now()) @db.Timestamptz(3)
+  payment              Payment     @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  vendorOrder          VendorOrder @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
+
+  @@unique([paymentId, vendorOrderId])
+  @@index([vendorOrderId])
+  @@map("payment_allocations")
+}
+
+model PaymentRefund {
+  id                      String                    @id @default(uuid()) @db.Uuid
+  paymentId               String                    @db.Uuid
+  refundReference         String                    @unique @db.VarChar(200)
+  amountVnd               BigInt
+  reason                  String                    @db.Text
+  status                  PaymentRefundStatus       @default(PENDING)
+  approvedByUserId        String?                   @db.Uuid
+  providerRefundReference String?                   @db.VarChar(150)
+  failureCode             String?                   @db.VarChar(60)
+  executionCount          Int                       @default(0)
+  requestedAt             DateTime                  @default(now()) @db.Timestamptz(3)
+  completedAt             DateTime?                 @db.Timestamptz(3)
+  createdAt               DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime                  @updatedAt @db.Timestamptz(3)
+  payment                 Payment                   @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  approvedBy              User?                     @relation("RefundApprover", fields: [approvedByUserId], references: [id], onDelete: Restrict)
+  allocations             PaymentRefundAllocation[]
+  transactions            PaymentTransaction[]
+
+  @@index([paymentId, requestedAt])
+  @@index([status])
+  @@map("payment_refunds")
+}
+
+/// Dữ liệu điều chỉnh theo VendorOrder để Module 9 đối soát khi hoàn tiền.
+model PaymentRefundAllocation {
+  id            String        @id @default(uuid()) @db.Uuid
+  refundId      String        @db.Uuid
+  vendorOrderId String        @db.Uuid
+  amountVnd     BigInt
+  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+  refund        PaymentRefund @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  vendorOrder   VendorOrder   @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
+
+  @@unique([refundId, vendorOrderId])
+  @@index([vendorOrderId])
+  @@map("payment_refund_allocations")
+}
+
+/// Append-only ở tầng ứng dụng; cũng là nguồn financial facts cho Module 9.
+model PaymentAuditEvent {
+  id             String         @id @default(uuid()) @db.Uuid
+  paymentId      String         @db.Uuid
+  attemptId      String?        @db.Uuid
+  refundId       String?        @db.Uuid
+  actorType      OrderActorType
+  actorUserId    String?        @db.Uuid
+  action         String         @db.VarChar(60)
+  previousStatus String?        @db.VarChar(50)
+  nextStatus     String?        @db.VarChar(50)
+  requestId      String?        @db.VarChar(100)
+  occurredAt     DateTime       @default(now()) @db.Timestamptz(3)
+  metadata       Json?
+  payment        Payment        @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  actorUser      User?          @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([paymentId, occurredAt])
+  @@index([action, occurredAt])
+  @@map("payment_audit_events")
 }

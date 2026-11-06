@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash } from 'node:crypto';
 import { AppException } from '../../../common/errors/app.exception.js';
@@ -6,6 +6,7 @@ import { ErrorCode } from '../../../common/errors/error-code.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { CheckoutType, OrderActorType, ParentOrderStatus, PaymentStatus, VendorOrderStatus } from '../../../generated/prisma/enums.js';
 import { CheckoutQuoteContractService } from '../../cart/contracts/checkout-quote.contract.js';
+import { OrderPaymentLifecycleHooks } from '../contracts/order-payment-lifecycle.js';
 import type { CancelOrderDto } from '../dto/vendor-order-actions.dto.js';
 import type { CreateOrderDto } from '../dto/create-order.dto.js';
 import type { OrderQueryDto } from '../dto/order-query.dto.js';
@@ -15,6 +16,7 @@ import type {
   ParentOrderResponseDto,
 } from '../dto/order-response.dto.js';
 import { InventoryReservationService } from './inventory-reservation.service.js';
+import { lockParentOrder } from './order-lock.js';
 import { OrderNumberGenerator } from './order-number.generator.js';
 
 @Injectable()
@@ -28,6 +30,7 @@ export class OrdersService {
     private readonly reservationService: InventoryReservationService,
     private readonly orderNumberGen: OrderNumberGenerator,
     config: ConfigService,
+    @Optional() private readonly paymentHooks?: OrderPaymentLifecycleHooks,
   ) {
     const payTtl = config.get<string | number>('ORDER_PAYMENT_TTL_MINUTES');
     this.paymentTtlMinutes = payTtl ? Number(payTtl) : 15;
@@ -340,6 +343,7 @@ export class OrdersService {
    */
   async cancelOrderByBuyer(buyerId: string, orderId: string, dto?: CancelOrderDto): Promise<ParentOrderResponseDto> {
     return this.prisma.$transaction(async (tx) => {
+      await lockParentOrder(tx, orderId);
       const order = await tx.parentOrder.findUnique({
         where: { id: orderId },
       });
@@ -391,6 +395,13 @@ export class OrdersService {
           newStatus: ParentOrderStatus.CANCELLED,
           reason: dto?.reason || 'Người mua tự hủy đơn hàng',
         },
+      });
+
+      await this.paymentHooks?.notifyOrderClosed(tx, {
+        orderId,
+        reason: 'CANCELLED_BY_BUYER',
+        actorType: OrderActorType.BUYER,
+        actorUserId: buyerId,
       });
 
       const updated = await tx.parentOrder.findUniqueOrThrow({
@@ -481,6 +492,7 @@ export class OrdersService {
    */
   async cancelOrderByAdmin(adminUserId: string, orderId: string, reason: string): Promise<ParentOrderResponseDto> {
     return this.prisma.$transaction(async (tx) => {
+      await lockParentOrder(tx, orderId);
       const order = await tx.parentOrder.findUnique({ where: { id: orderId } });
       if (!order) {
         throw new AppException(ErrorCode.ORDER_NOT_FOUND, 'Không tìm thấy đơn hàng', HttpStatus.NOT_FOUND);
@@ -517,6 +529,13 @@ export class OrdersService {
           newStatus: ParentOrderStatus.CANCELLED,
           reason: `Quản trị viên hủy đơn: ${reason}${isPaid ? ' (Yêu cầu ghi nhận hoàn tiền cho Buyer)' : ''}`,
         },
+      });
+
+      await this.paymentHooks?.notifyOrderClosed(tx, {
+        orderId,
+        reason: 'CANCELLED_BY_ADMIN',
+        actorType: OrderActorType.ADMIN,
+        actorUserId: adminUserId,
       });
 
       const updated = await tx.parentOrder.findUniqueOrThrow({

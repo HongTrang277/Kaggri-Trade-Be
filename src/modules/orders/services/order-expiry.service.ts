@@ -1,7 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { OrderActorType, ParentOrderStatus, PaymentStatus, VendorOrderStatus } from '../../../generated/prisma/enums.js';
+import { OrderPaymentLifecycleHooks } from '../contracts/order-payment-lifecycle.js';
 import { InventoryReservationService } from './inventory-reservation.service.js';
+import { lockParentOrder } from './order-lock.js';
+
+const TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
 
 @Injectable()
 export class OrderExpiryService {
@@ -10,6 +14,7 @@ export class OrderExpiryService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly reservationService: InventoryReservationService,
+    @Optional() private readonly paymentHooks?: OrderPaymentLifecycleHooks,
   ) {}
 
   /**
@@ -17,11 +22,10 @@ export class OrderExpiryService {
    * Giải phóng toàn bộ kho đã giữ và chuyển trạng thái sang PAYMENT_EXPIRED.
    */
   async processExpiredPaymentOrders(): Promise<number> {
-    const now = new Date();
     const expiredOrders = await this.prisma.parentOrder.findMany({
       where: {
         status: { in: [ParentOrderStatus.PENDING_PAYMENT, ParentOrderStatus.READY_FOR_PAYMENT] },
-        paymentExpiresAt: { lt: now },
+        paymentExpiresAt: { lt: new Date() },
       },
       select: { id: true, orderNumber: true },
     });
@@ -29,53 +33,71 @@ export class OrderExpiryService {
     let count = 0;
     for (const order of expiredOrders) {
       try {
-        await this.prisma.$transaction(async (tx) => {
-          // Khóa kiểm tra lại trạng thái để tránh race condition với thanh toán thành công
-          const locked = await tx.parentOrder.findUnique({
-            where: { id: order.id },
-            select: { status: true, paymentStatus: true },
-          });
-
-          if (
-            !locked ||
-            locked.paymentStatus === PaymentStatus.SUCCEEDED ||
-            locked.status === ParentOrderStatus.PAID
-          ) {
-            return; // Thanh toán đã thành công, không xử lý hết hạn
-          }
-
-          await tx.parentOrder.update({
-            where: { id: order.id },
-            data: {
-              status: ParentOrderStatus.PAYMENT_EXPIRED,
-              paymentStatus: PaymentStatus.EXPIRED,
-            },
-          });
-
-          await tx.vendorOrder.updateMany({
-            where: { parentOrderId: order.id },
-            data: { status: VendorOrderStatus.CANCELLED },
-          });
-
-          await this.reservationService.releaseReservationsForOrder(tx, order.id);
-
-          await tx.orderStatusHistory.create({
-            data: {
-              parentOrderId: order.id,
-              actorType: OrderActorType.SYSTEM,
-              previousStatus: locked.status,
-              newStatus: ParentOrderStatus.PAYMENT_EXPIRED,
-              reason: 'Quá thời hạn thanh toán (15 phút)',
-            },
-          });
-        });
-        count++;
+        if (await this.expirePaymentOrder(order.id)) count++;
       } catch (err: any) {
         this.logger.error(`Lỗi xử lý hết hạn thanh toán cho đơn ${order.orderNumber}: ${err.message}`);
       }
     }
 
     return count;
+  }
+
+  /** Hết hạn một đơn dưới khóa hàng; trả về false nếu đơn đã được thanh toán, hủy hoặc còn hạn. */
+  private expirePaymentOrder(orderId: string): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      // Khóa hàng rồi mới đọc lại trạng thái để chỉ một trong hai bên thắng: thanh toán hoặc hết hạn.
+      await lockParentOrder(tx, orderId);
+      const locked = await tx.parentOrder.findUnique({
+        where: { id: orderId },
+        select: { status: true, paymentStatus: true, paymentExpiresAt: true },
+      });
+
+      const stillAwaitingPayment =
+        locked?.status === ParentOrderStatus.PENDING_PAYMENT || locked?.status === ParentOrderStatus.READY_FOR_PAYMENT;
+      if (
+        !locked ||
+        !stillAwaitingPayment ||
+        locked.paymentStatus === PaymentStatus.SUCCEEDED ||
+        (locked.paymentExpiresAt && locked.paymentExpiresAt >= new Date())
+      ) {
+        return false;
+      }
+
+      await tx.parentOrder.update({
+        where: { id: orderId },
+        data: {
+          status: ParentOrderStatus.PAYMENT_EXPIRED,
+          // Giữ nghĩa vụ hoàn tiền nếu tiền đã về trước khi đơn được quét hết hạn.
+          paymentStatus:
+            locked.paymentStatus === PaymentStatus.REFUND_REQUIRED ? PaymentStatus.REFUND_REQUIRED : PaymentStatus.EXPIRED,
+        },
+      });
+
+      await tx.vendorOrder.updateMany({
+        where: { parentOrderId: orderId },
+        data: { status: VendorOrderStatus.CANCELLED },
+      });
+
+      await this.reservationService.releaseReservationsForOrder(tx, orderId);
+
+      await tx.orderStatusHistory.create({
+        data: {
+          parentOrderId: orderId,
+          actorType: OrderActorType.SYSTEM,
+          previousStatus: locked.status,
+          newStatus: ParentOrderStatus.PAYMENT_EXPIRED,
+          reason: 'Quá thời hạn thanh toán (15 phút)',
+        },
+      });
+
+      await this.paymentHooks?.notifyOrderClosed(tx, {
+        orderId,
+        reason: 'PAYMENT_EXPIRED',
+        actorType: OrderActorType.SYSTEM,
+        actorUserId: null,
+      });
+      return true;
+    }, TRANSACTION_OPTIONS);
   }
 
   /**
@@ -95,6 +117,7 @@ export class OrderExpiryService {
     for (const order of expiredPreorders) {
       try {
         await this.prisma.$transaction(async (tx) => {
+          await lockParentOrder(tx, order.id);
           const locked = await tx.parentOrder.findUnique({
             where: { id: order.id },
             select: { status: true },
