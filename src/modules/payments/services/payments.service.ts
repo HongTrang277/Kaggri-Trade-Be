@@ -34,7 +34,7 @@ export class PaymentsService {
     private readonly prisma: PrismaService,
     private readonly orderContract: PaymentIntegrationContractService,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
-    config: ConfigService,
+    private readonly config: ConfigService,
   ) {
     this.attemptTtlMinutes = Number(config.get<string>('PAYMENT_ATTEMPT_TTL_MINUTES') ?? 15);
   }
@@ -353,16 +353,27 @@ export class PaymentsService {
     currency: string,
     attempt: { id: string; provider: string; providerReference: string; amountVnd: bigint; status: PaymentAttemptStatus; expiresAt: Date },
   ) {
+    const bankName = this.config.get<string>('SEPAY_BANK_NAME', 'VietinBank');
+    const accountNumber = this.config.get<string>('SEPAY_ACCOUNT_NUMBER', '0934853814');
+    const accountName = this.config.get<string>('SEPAY_ACCOUNT_NAME', 'VO HOANG VU');
+    const amountNumber = Number(attempt.amountVnd);
+
+    const qrCodeUrl = `https://qr.sepay.vn/img?bank=${bankName}&acc=${accountNumber}&template=compact&amount=${amountNumber}&des=${encodeURIComponent(attempt.providerReference)}&accountName=${encodeURIComponent(accountName)}`;
+
     return {
       paymentId,
       attemptId: attempt.id,
       orderId,
       provider: attempt.provider,
       paymentReference: attempt.providerReference,
-      amountVnd: Number(attempt.amountVnd),
+      amountVnd: amountNumber,
       currency,
       status: attempt.status,
       expiresAt: attempt.expiresAt.toISOString(),
+      qrCodeUrl,
+      bankName,
+      accountNumber,
+      accountName,
     };
   }
 

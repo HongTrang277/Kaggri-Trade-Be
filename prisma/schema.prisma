@@ -808,6 +808,7 @@ model OrderIdempotencyRecord {
 
 enum PaymentProviderCode {
   MOCK
+  SEPAY
 }
 
 /// Tổng hợp nghĩa vụ thu tiền của một ParentOrder. Không đồng nhất với PaymentAttempt.

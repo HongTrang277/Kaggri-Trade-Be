@@ -21,6 +21,10 @@ export class PaymentInitiationResponseDto {
   @ApiProperty({ example: 'VND' }) currency!: string;
   @ApiProperty({ enum: PaymentAttemptStatus, description: 'Trạng thái của lần thử' }) status!: PaymentAttemptStatus;
   @ApiProperty({ description: 'Không bao giờ vượt quá hạn thanh toán của đơn' }) expiresAt!: string;
+  @ApiProperty({ nullable: true, description: 'Đường dẫn mã QR thanh toán (VietQR)' }) qrCodeUrl?: string;
+  @ApiProperty({ nullable: true, description: 'Tên ngân hàng nhận' }) bankName?: string;
+  @ApiProperty({ nullable: true, description: 'Số tài khoản nhận' }) accountNumber?: string;
+  @ApiProperty({ nullable: true, description: 'Tên chủ tài khoản nhận' }) accountName?: string;
 }
 
 export class PaymentRefundSummaryDto {
