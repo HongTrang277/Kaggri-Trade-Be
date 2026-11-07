@@ -19,6 +19,7 @@ describe('VendorOrdersService', () => {
       },
       $transaction: vi.fn().mockImplementation(async (cb) => {
         const tx: any = {
+          $queryRaw: vi.fn().mockResolvedValue([]),
           vendorOrder: {
             findUnique: vi.fn(),
             findMany: vi.fn(),
@@ -59,6 +60,7 @@ describe('VendorOrdersService', () => {
 
     prisma.$transaction.mockImplementation(async (cb: any) => {
       const tx: any = {
+        $queryRaw: vi.fn().mockResolvedValue([]),
         vendorOrder: {
           findUnique: vi.fn().mockResolvedValue({
             id: 'vo-1',
@@ -114,6 +116,7 @@ describe('VendorOrdersService', () => {
 
     prisma.$transaction.mockImplementation(async (cb: any) => {
       const tx: any = {
+        $queryRaw: vi.fn().mockResolvedValue([]),
         vendorOrder: {
           findUnique: vi.fn().mockResolvedValue({
             id: 'vo-2',
@@ -176,6 +179,7 @@ describe('VendorOrdersService', () => {
 
     prisma.$transaction.mockImplementation(async (cb: any) => {
       const tx: any = {
+        $queryRaw: vi.fn().mockResolvedValue([]),
         vendorOrder: {
           findUnique: vi.fn().mockResolvedValue({
             id: 'vo-1',
@@ -248,6 +252,7 @@ describe('VendorOrdersService', () => {
 
     prisma.$transaction.mockImplementation(async (cb: any) => {
       const tx: any = {
+        $queryRaw: vi.fn().mockResolvedValue([]),
         vendorOrder: {
           findUnique: vi.fn().mockResolvedValue({
             id: 'vo-1',

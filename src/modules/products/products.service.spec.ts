@@ -13,6 +13,24 @@ const make = () => {
 };
 
 describe('ProductsService', () => {
+  it('keeps vendor identity in the public catalog and detail for filtering and cart grouping', async () => {
+    const { service, prisma } = make();
+    const product = {
+      id: 'p1', vendorId: 'v1', slug: 'tomato', sku: 'T1',
+      publishedRevision: { name: 'Tomato', images: [] },
+      inventory: { onHandQuantity: 20, reservedQuantity: 5 },
+      vendor: { displayName: 'Farm', applications: [] },
+    };
+    prisma.product = {
+      findMany: vi.fn().mockResolvedValue([product]), count: vi.fn().mockResolvedValue(1),
+      findFirst: vi.fn().mockResolvedValue(product),
+    };
+    const catalog = await service.catalog({ page: 1, limit: 12 });
+    const detail = await service.publicDetail('tomato');
+    for (const item of [catalog.items[0], detail]) {
+      expect(item).toMatchObject({ vendorId: 'v1', vendor: { id: 'v1', displayName: 'Farm' } });
+    }
+  });
   it('rejects ineligible vendor before any product write', async () => {
     const { service, eligibility, tx } = make(); eligibility.assertCanSell.mockRejectedValue(new Error('ineligible'));
     await expect(service.createProduct('u1', dto)).rejects.toThrow('ineligible'); expect(tx.product.create).not.toHaveBeenCalled();

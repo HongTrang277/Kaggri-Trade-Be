@@ -23,7 +23,21 @@ const positiveInteger = (environment: Environment, key: string, fallback: number
   return value;
 };
 
+const SUPPORTED_PAYMENT_PROVIDERS = ['MOCK'];
+
 export function validateEnvironment(environment: Environment): Environment {
+  const paymentProvider = environment.PAYMENT_PROVIDER ?? 'MOCK';
+  if (!SUPPORTED_PAYMENT_PROVIDERS.includes(paymentProvider)) {
+    throw new Error(`PAYMENT_PROVIDER "${paymentProvider}" is not supported`);
+  }
+  if (environment.ENABLE_MOCK_PAYMENT_ENDPOINTS === 'true' && environment.NODE_ENV === 'production') {
+    throw new Error('ENABLE_MOCK_PAYMENT_ENDPOINTS must not be enabled in production');
+  }
+  const sweepInterval = Number(environment.ORDER_EXPIRY_SWEEP_INTERVAL_SECONDS ?? (environment.NODE_ENV === 'test' ? 0 : 60));
+  if (!Number.isSafeInteger(sweepInterval) || sweepInterval < 0) {
+    throw new Error('ORDER_EXPIRY_SWEEP_INTERVAL_SECONDS must be a non-negative integer');
+  }
+
   const accessSecret = requireSecret(environment, 'JWT_ACCESS_SECRET');
   const refreshSecret = requireSecret(environment, 'JWT_REFRESH_SECRET');
   if (accessSecret === refreshSecret) {
@@ -50,5 +64,9 @@ export function validateEnvironment(environment: Environment): Environment {
     CHECKOUT_QUOTE_TTL_MINUTES: String(positiveInteger(environment, 'CHECKOUT_QUOTE_TTL_MINUTES', 15)),
     ORDER_PAYMENT_TTL_MINUTES: String(positiveInteger(environment, 'ORDER_PAYMENT_TTL_MINUTES', 15)),
     ORDER_CONFIRMATION_TTL_HOURS: String(positiveInteger(environment, 'ORDER_CONFIRMATION_TTL_HOURS', 24)),
+    ORDER_EXPIRY_SWEEP_INTERVAL_SECONDS: String(sweepInterval),
+    PAYMENT_PROVIDER: paymentProvider,
+    ENABLE_MOCK_PAYMENT_ENDPOINTS: environment.ENABLE_MOCK_PAYMENT_ENDPOINTS === 'true' ? 'true' : 'false',
+    PAYMENT_ATTEMPT_TTL_MINUTES: String(positiveInteger(environment, 'PAYMENT_ATTEMPT_TTL_MINUTES', 15)),
   };
 }

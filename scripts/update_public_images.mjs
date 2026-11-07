@@ -14,7 +14,11 @@ if (process.env.NODE_ENV !== 'development' || process.env.DEMO_FIXTURES_ENABLED 
   throw new Error('Public image fixtures require the development kaggri_dev_demo database');
 }
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
-const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
+const prisma = new PrismaClient({
+  adapter: new PrismaPg(pool),
+  // Demo Neon can need more than the default 5s for a product's image queries.
+  transactionOptions: { maxWait: 10000, timeout: 30000 },
+});
 
 async function main() {
   const rawProducts = JSON.parse(await readFile(resolve('seed-data/raw/products-50-vendors.json'), 'utf8'));

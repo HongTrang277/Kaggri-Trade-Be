@@ -3,6 +3,7 @@ import { SaleUnit } from '../../../generated/prisma/enums.js';
 
 export class PublicProductResponseDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ format: 'uuid' }) vendorId!: string;
   @ApiProperty() sku!: string;
   @ApiProperty() slug!: string;
   @ApiProperty() name!: string;
