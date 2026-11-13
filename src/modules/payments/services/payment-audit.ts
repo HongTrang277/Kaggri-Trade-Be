@@ -47,17 +47,18 @@ export interface PaymentAuditEntry {
 }
 
 export async function recordPaymentAudit(tx: PrismaTransactionClient, entry: PaymentAuditEntry): Promise<void> {
+  const actor = entry.actor ?? SYSTEM_ACTOR;
   await tx.paymentAuditEvent.create({
     data: {
       paymentId: entry.paymentId,
       action: entry.action,
-      actorType: entry.actor.type,
-      actorUserId: entry.actor.userId,
+      actorType: actor.type,
+      actorUserId: actor.userId,
       attemptId: entry.attemptId ?? null,
       refundId: entry.refundId ?? null,
       previousStatus: entry.previousStatus ?? null,
       nextStatus: entry.nextStatus ?? null,
-      requestId: entry.actor.requestId ?? null,
+      requestId: actor.requestId ?? null,
       ...(entry.metadata === undefined ? {} : { metadata: entry.metadata }),
     },
   });
