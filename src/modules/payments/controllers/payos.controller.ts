@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Query, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator.js';
@@ -20,8 +20,9 @@ export class PayosController {
   async createCheckout(
     @CurrentUser() user: AuthenticatedUser,
     @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.payosService.createPaymentLink(orderId, user.id);
+    return this.payosService.createPaymentLink(orderId, user.id, idempotencyKey);
   }
 
   @Public()

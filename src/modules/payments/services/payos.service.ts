@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PayOS } from '@payos/node';
+import { randomUUID } from 'node:crypto';
 import { AppException } from '../../../common/errors/app.exception.js';
 import { ErrorCode } from '../../../common/errors/error-code.js';
 import { PrismaService } from '../../../database/prisma.service.js';
@@ -10,14 +11,27 @@ import {
   PaymentProviderCode,
   PaymentSummaryStatus,
 } from '../../../generated/prisma/enums.js';
+import { lockParentOrder } from '../../orders/services/order-lock.js';
 import { OrdersService } from '../../orders/services/orders.service.js';
 import { PaymentProcessingService } from './payment-processing.service.js';
 import { SYSTEM_ACTOR } from './payment-audit.js';
+
+export interface PayosCheckoutResult {
+  orderId: string;
+  orderCode: number;
+  checkoutUrl: string;
+  qrCode: string;
+  accountNumber: string;
+  accountName: string;
+  amount: number;
+  description: string;
+}
 
 @Injectable()
 export class PayosService {
   private readonly logger = new Logger(PayosService.name);
   private payos: PayOS | null = null;
+  private readonly activeLinks = new Map<string, { result: PayosCheckoutResult; expiresAt: Date }>();
 
   constructor(
     private readonly config: ConfigService,
@@ -46,9 +60,9 @@ export class PayosService {
   }
 
   /**
-   * Tạo link thanh toán PayOS VietQR
+   * Tạo link thanh toán PayOS VietQR có khóa đơn (pessimistic lock) và idempotency
    */
-  async createPaymentLink(orderId: string, buyerId: string) {
+  async createPaymentLink(orderId: string, buyerId: string, idempotencyKey?: string): Promise<PayosCheckoutResult> {
     if (!this.payos) {
       throw new AppException(
         ErrorCode.VALIDATION_ERROR,
@@ -57,113 +71,175 @@ export class PayosService {
       );
     }
 
-    const order = await this.prisma.parentOrder.findUnique({
-      where: { id: orderId },
-      include: {
-        vendorOrders: {
+    return await this.prisma.$transaction(
+      async (tx) => {
+        // 1. Tuần tự hóa: khóa đơn hàng bằng SELECT ... FOR UPDATE để triệt tiêu race condition
+        await lockParentOrder(tx, orderId);
+
+        const order = await tx.parentOrder.findUnique({
+          where: { id: orderId },
           include: {
-            items: true,
+            vendorOrders: {
+              include: {
+                items: true,
+              },
+            },
           },
-        },
+        });
+
+        if (!order) {
+          throw new AppException(ErrorCode.ORDER_NOT_FOUND, 'Không tìm thấy đơn hàng', HttpStatus.NOT_FOUND);
+        }
+        if (order.buyerId !== buyerId) {
+          throw new AppException(ErrorCode.FORBIDDEN, 'Bạn không sở hữu đơn hàng này', HttpStatus.FORBIDDEN);
+        }
+        if (order.status !== ParentOrderStatus.PENDING_PAYMENT && order.status !== ParentOrderStatus.READY_FOR_PAYMENT) {
+          throw new AppException(ErrorCode.VALIDATION_ERROR, 'Đơn hàng không ở trạng thái chờ thanh toán', HttpStatus.BAD_REQUEST);
+        }
+
+        const now = new Date();
+        if (order.paymentExpiresAt && order.paymentExpiresAt < now) {
+          throw new AppException(ErrorCode.PAYMENT_EXPIRED, 'Đơn hàng đã hết hạn thanh toán', HttpStatus.BAD_REQUEST);
+        }
+
+        // 2. Tìm hoặc tạo Payment cho đơn hàng trong transaction
+        let payment = await tx.payment.findUnique({ where: { parentOrderId: order.id } });
+        if (!payment) {
+          payment = await tx.payment.create({
+            data: {
+              parentOrderId: order.id,
+              buyerId: order.buyerId,
+              amountVnd: order.totalVnd,
+              status: PaymentSummaryStatus.PENDING,
+            },
+          });
+        }
+
+        // 3. Idempotency: Kiểm tra nếu đã có PaymentAttempt PENDING còn hiệu lực
+        const existingPending = await tx.paymentAttempt.findFirst({
+          where: {
+            paymentId: payment.id,
+            status: PaymentAttemptStatus.PENDING,
+          },
+        });
+
+        if (existingPending && existingPending.expiresAt > now) {
+          const cached = this.activeLinks.get(order.id);
+          if (cached && cached.expiresAt > now && cached.result.orderCode.toString() === existingPending.providerReference) {
+            this.logger.log(`Idempotent replay: Reusing active PayOS payment link for order ${order.id}`);
+            return cached.result;
+          }
+        }
+
+        // Nếu có attempt PENDING trước đó (đã hết hạn hoặc cache miss cần làm mới), hết hạn attempt cũ trong transaction
+        if (existingPending) {
+          await tx.paymentAttempt.update({
+            where: { id: existingPending.id },
+            data: {
+              status: PaymentAttemptStatus.EXPIRED,
+              completedAt: now,
+            },
+          });
+
+          // Hủy link cũ phía PayOS nếu có thể
+          if (existingPending.provider === PaymentProviderCode.PAYOS) {
+            const oldOrderCode = Number(existingPending.providerReference);
+            if (oldOrderCode) {
+              try {
+                await this.payos!.paymentRequests.cancel(oldOrderCode, 'Tạo link thanh toán mới');
+              } catch (err: any) {
+                this.logger.warn(`Could not cancel previous PayOS link ${oldOrderCode}: ${err.message}`);
+              }
+            }
+          }
+        }
+
+        // 4. Sinh orderCode duy nhất cho PayOS
+        const orderCode = Number(`${Math.floor(Date.now() / 1000)}${Math.floor(100 + Math.random() * 900)}`);
+
+        const items = order.vendorOrders.flatMap((vo) =>
+          vo.items.map((i) => ({
+            name: i.productNameSnapshot.slice(0, 40),
+            quantity: Math.max(1, Math.round(Number(i.quantity))),
+            price: Number(i.unitPriceVnd),
+          })),
+        );
+
+        const amount = Number(order.totalVnd);
+        const cleanOrderNumber = order.orderNumber.replace(/[^a-zA-Z0-9]/g, '').slice(-10);
+        const shortDesc = `Don ${cleanOrderNumber}`.slice(0, 25);
+
+        // Đường dẫn khi khách thanh toán xong hoặc bấm hủy trên PayOS
+        const returnUrl = `http://localhost:3000/api/v1/payments/payos/return?orderId=${order.id}&orderCode=${orderCode}`;
+        const cancelUrl = `http://localhost:3000/api/v1/payments/payos/cancel?orderId=${order.id}&orderCode=${orderCode}`;
+
+        let paymentLinkRes: any;
+        try {
+          paymentLinkRes = await this.payos!.paymentRequests.create({
+            orderCode,
+            amount,
+            description: shortDesc,
+            items: items.length > 0 ? items : [{ name: 'Nong san Kaggri', quantity: 1, price: amount }],
+            returnUrl,
+            cancelUrl,
+          });
+        } catch (err: any) {
+          this.logger.error(`PayOS API error: ${err.message}`, err.stack);
+          throw new AppException(
+            ErrorCode.VALIDATION_ERROR,
+            `Lỗi từ cổng PayOS: ${err.message || 'Không thể tạo liên kết thanh toán'}`,
+            HttpStatus.BAD_GATEWAY,
+          );
+        }
+
+        const attemptTtlMinutes = 15;
+        const attemptDeadline = new Date(now.getTime() + attemptTtlMinutes * 60_000);
+        const finalExpiresAt =
+          order.paymentExpiresAt && order.paymentExpiresAt < attemptDeadline
+            ? order.paymentExpiresAt
+            : attemptDeadline;
+
+        const resolvedKey = idempotencyKey?.trim() || `payos-${order.id}-${orderCode}`;
+
+        // Tạo PaymentAttempt PENDING mới trong cùng một transaction
+        await tx.paymentAttempt.create({
+          data: {
+            id: randomUUID(),
+            paymentId: payment.id,
+            provider: PaymentProviderCode.PAYOS,
+            providerReference: orderCode.toString(),
+            idempotencyKey: resolvedKey,
+            status: PaymentAttemptStatus.PENDING,
+            amountVnd: order.totalVnd,
+            expiresAt: finalExpiresAt,
+          },
+        });
+
+        if (payment.status !== PaymentSummaryStatus.PENDING) {
+          await tx.payment.update({
+            where: { id: payment.id },
+            data: { status: PaymentSummaryStatus.PENDING },
+          });
+        }
+
+        const result: PayosCheckoutResult = {
+          orderId: order.id,
+          orderCode,
+          checkoutUrl: paymentLinkRes.checkoutUrl,
+          qrCode: paymentLinkRes.qrCode,
+          accountNumber: paymentLinkRes.accountNumber,
+          accountName: paymentLinkRes.accountName,
+          amount,
+          description: shortDesc,
+        };
+
+        // Lưu vào bộ nhớ cache để trả về nhanh khi nhận request trùng lặp (idempotency)
+        this.activeLinks.set(order.id, { result, expiresAt: finalExpiresAt });
+
+        return result;
       },
-    });
-
-    if (!order) {
-      throw new AppException(ErrorCode.ORDER_NOT_FOUND, 'Không tìm thấy đơn hàng', HttpStatus.NOT_FOUND);
-    }
-    if (order.buyerId !== buyerId) {
-      throw new AppException(ErrorCode.FORBIDDEN, 'Bạn không sở hữu đơn hàng này', HttpStatus.FORBIDDEN);
-    }
-    if (order.status !== ParentOrderStatus.PENDING_PAYMENT && order.status !== ParentOrderStatus.READY_FOR_PAYMENT) {
-      throw new AppException(ErrorCode.VALIDATION_ERROR, 'Đơn hàng không ở trạng thái chờ thanh toán', HttpStatus.BAD_REQUEST);
-    }
-
-    // Sinh số orderCode nguyên dương duy nhất (tối đa 9007199254740991 theo chuẩn PayOS)
-    // Dùng timestamp (giây) + 3 số ngẫu nhiên để luôn tạo ra số duy nhất 13 chữ số
-    const orderCode = Number(`${Math.floor(Date.now() / 1000)}${Math.floor(100 + Math.random() * 900)}`);
-
-    const items = order.vendorOrders.flatMap(vo =>
-      vo.items.map(i => ({
-        name: i.productNameSnapshot.slice(0, 40),
-        quantity: Math.max(1, Math.round(Number(i.quantity))),
-        price: Number(i.unitPriceVnd),
-      })),
+      { timeout: 15000 },
     );
-
-    const amount = Number(order.totalVnd);
-    const cleanOrderNumber = order.orderNumber.replace(/[^a-zA-Z0-9]/g, '').slice(-10);
-    const shortDesc = `Don ${cleanOrderNumber}`.slice(0, 25);
-
-    // Đường dẫn khi khách thanh toán xong hoặc bấm hủy trên PayOS
-    const returnUrl = `http://localhost:3000/api/v1/payments/payos/return?orderId=${order.id}&orderCode=${orderCode}`;
-    const cancelUrl = `http://localhost:3000/api/v1/payments/payos/cancel?orderId=${order.id}&orderCode=${orderCode}`;
-
-    let paymentLinkRes: any;
-    try {
-      paymentLinkRes = await this.payos.paymentRequests.create({
-        orderCode,
-        amount,
-        description: shortDesc,
-        items: items.length > 0 ? items : [{ name: 'Nong san Kaggri', quantity: 1, price: amount }],
-        returnUrl,
-        cancelUrl,
-      });
-    } catch (err: any) {
-      this.logger.error(`PayOS API error: ${err.message}`, err.stack);
-      throw new AppException(
-        ErrorCode.VALIDATION_ERROR,
-        `Lỗi từ cổng PayOS: ${err.message || 'Không thể tạo liên kết thanh toán'}`,
-        HttpStatus.BAD_GATEWAY,
-      );
-    }
-
-    // Lưu PaymentAttempt để tra cứu khi Return hoặc Webhook
-    let payment = await this.prisma.payment.findUnique({ where: { parentOrderId: order.id } });
-    if (!payment) {
-      payment = await this.prisma.payment.create({
-        data: {
-          parentOrderId: order.id,
-          buyerId: order.buyerId,
-          amountVnd: order.totalVnd,
-          status: PaymentSummaryStatus.PENDING,
-        },
-      });
-    }
-
-    // Đánh dấu tất cả các PaymentAttempt đang PENDING trước đó thành EXPIRED để tránh vi phạm unique constraint `payment_attempts_one_pending_per_payment`
-    await this.prisma.paymentAttempt.updateMany({
-      where: {
-        paymentId: payment.id,
-        status: PaymentAttemptStatus.PENDING,
-      },
-      data: {
-        status: PaymentAttemptStatus.EXPIRED,
-      },
-    });
-
-    await this.prisma.paymentAttempt.create({
-      data: {
-        id: crypto.randomUUID(),
-        paymentId: payment.id,
-        provider: PaymentProviderCode.PAYOS,
-        providerReference: orderCode.toString(),
-        idempotencyKey: `payos-${orderCode}`,
-        status: PaymentAttemptStatus.PENDING,
-        amountVnd: order.totalVnd,
-        expiresAt: new Date(Date.now() + 15 * 60_000),
-      },
-    });
-
-    return {
-      orderId: order.id,
-      orderCode,
-      checkoutUrl: paymentLinkRes.checkoutUrl,
-      qrCode: paymentLinkRes.qrCode,
-      accountNumber: paymentLinkRes.accountNumber,
-      accountName: paymentLinkRes.accountName,
-      amount,
-      description: shortDesc,
-    };
   }
 
   /**
