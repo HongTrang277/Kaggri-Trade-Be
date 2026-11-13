@@ -10,6 +10,7 @@ import {
   PaymentProviderCode,
   PaymentSummaryStatus,
 } from '../../../generated/prisma/enums.js';
+import { OrdersService } from '../../orders/services/orders.service.js';
 import { PaymentProcessingService } from './payment-processing.service.js';
 import { SYSTEM_ACTOR } from './payment-audit.js';
 
@@ -22,6 +23,7 @@ export class PayosService {
     private readonly config: ConfigService,
     private readonly prisma: PrismaService,
     private readonly paymentProcessing: PaymentProcessingService,
+    private readonly ordersService: OrdersService,
   ) {
     const clientId = this.config.get<string>('PAYOS_CLIENT_ID')?.trim();
     const apiKey = this.config.get<string>('PAYOS_API_KEY')?.trim();
@@ -92,9 +94,9 @@ export class PayosService {
     const cleanOrderNumber = order.orderNumber.replace(/[^a-zA-Z0-9]/g, '').slice(-10);
     const shortDesc = `Don ${cleanOrderNumber}`.slice(0, 25);
 
-    // Đường dẫn khi khách thanh toán xong trên PayOS
+    // Đường dẫn khi khách thanh toán xong hoặc bấm hủy trên PayOS
     const returnUrl = `http://localhost:3000/api/v1/payments/payos/return?orderId=${order.id}&orderCode=${orderCode}`;
-    const cancelUrl = `http://localhost:4200/buyer/orders?cancel=true&orderId=${order.id}`;
+    const cancelUrl = `http://localhost:3000/api/v1/payments/payos/cancel?orderId=${order.id}&orderCode=${orderCode}`;
 
     let paymentLinkRes: any;
     try {
@@ -210,16 +212,61 @@ export class PayosService {
   }
 
   /**
+   * Xử lý khi khách bấm nút "Hủy" trên giao diện thanh toán PayOS
+   */
+  async handleCancel(orderId: string, orderCode: number) {
+    this.logger.log(`PayOS Cancel callback received for orderId: ${orderId}, orderCode: ${orderCode}`);
+
+    try {
+      const order = await this.prisma.parentOrder.findUnique({
+        where: { id: orderId },
+        select: { id: true, buyerId: true, status: true, paymentStatus: true },
+      });
+
+      if (order && order.status !== ParentOrderStatus.CANCELLED) {
+        const cancellableStatuses: ParentOrderStatus[] = [
+          ParentOrderStatus.PENDING_PAYMENT,
+          ParentOrderStatus.AWAITING_VENDOR_CONFIRMATION,
+          ParentOrderStatus.READY_FOR_PAYMENT,
+        ];
+
+        if (cancellableStatuses.includes(order.status)) {
+          await this.ordersService.cancelOrderByBuyer(order.buyerId, orderId, {
+            reason: 'Khách hủy thanh toán trên cổng PayOS',
+          });
+          this.logger.log(`Order ${orderId} cancelled successfully via PayOS cancel.`);
+        }
+      }
+
+      await this.prisma.paymentAttempt.updateMany({
+        where: {
+          providerReference: orderCode.toString(),
+          status: PaymentAttemptStatus.PENDING,
+        },
+        data: {
+          status: PaymentAttemptStatus.EXPIRED,
+        },
+      });
+    } catch (err: any) {
+      this.logger.error(`Error handling PayOS cancel for order ${orderId}: ${err.message}`, err.stack);
+    }
+
+    return {
+      success: true,
+      redirectUrl: `http://localhost:4200/buyer/orders?cancelled=true&orderId=${orderId}`,
+    };
+  }
+
+  /**
    * Xử lý webhook PayOS (nếu có cấu hình thêm webhook)
    */
   async handleWebhook(body: any) {
     if (!this.payos) return { success: false, message: 'PayOS not configured' };
 
     try {
-      const verified = this.payos.webhooks.verify(body);
-      if (!verified) throw new Error('Chữ ký PayOS webhook không hợp lệ');
+      const data = await this.payos.webhooks.verify(body);
+      if (!data) throw new Error('Chữ ký PayOS webhook không hợp lệ');
 
-      const data = body.data;
       if (data && body.code === '00') {
         const orderCodeStr = data.orderCode?.toString();
         await this.paymentProcessing.processVerifiedResult(

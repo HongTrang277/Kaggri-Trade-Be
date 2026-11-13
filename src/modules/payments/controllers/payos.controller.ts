@@ -38,6 +38,19 @@ export class PayosController {
   }
 
   @Public()
+  @Get('cancel')
+  @ApiOperation({ summary: 'Điểm chuyển hướng từ PayOS khi khách bấm Hủy thanh toán' })
+  async handleCancel(
+    @Query('orderId') orderId: string,
+    @Query('orderCode') orderCodeStr: string,
+    @Res() res: Response,
+  ) {
+    const orderCode = Number(orderCodeStr) || 0;
+    const result = await this.payosService.handleCancel(orderId, orderCode);
+    return res.redirect(result.redirectUrl);
+  }
+
+  @Public()
   @Post('webhook')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Webhook nhận thông báo thanh toán từ PayOS' })
