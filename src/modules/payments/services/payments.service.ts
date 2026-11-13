@@ -355,12 +355,7 @@ export class PaymentsService {
     currency: string,
     attempt: { id: string; provider: string; providerReference: string; amountVnd: bigint; status: PaymentAttemptStatus; expiresAt: Date },
   ) {
-    const bankName = this.config.get<string>('SEPAY_BANK_NAME', 'VietinBank');
-    const accountNumber = this.config.get<string>('SEPAY_ACCOUNT_NUMBER', '0934853814');
-    const accountName = this.config.get<string>('SEPAY_ACCOUNT_NAME', 'VO HOANG VU');
     const amountNumber = Number(attempt.amountVnd);
-
-    const qrCodeUrl = `https://qr.sepay.vn/img?bank=${bankName}&acc=${accountNumber}&template=compact&amount=${amountNumber}&des=${encodeURIComponent(attempt.providerReference)}&accountName=${encodeURIComponent(accountName)}`;
 
     return {
       paymentId,
@@ -372,10 +367,6 @@ export class PaymentsService {
       currency,
       status: attempt.status,
       expiresAt: attempt.expiresAt.toISOString(),
-      qrCodeUrl,
-      bankName,
-      accountNumber,
-      accountName,
     };
   }
 

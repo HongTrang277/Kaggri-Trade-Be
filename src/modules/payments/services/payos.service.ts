@@ -143,7 +143,7 @@ export class PayosService {
       data: {
         id: crypto.randomUUID(),
         paymentId: payment.id,
-        provider: PaymentProviderCode.SEPAY, // Tái dùng provider enum có sẵn
+        provider: PaymentProviderCode.PAYOS,
         providerReference: orderCode.toString(),
         idempotencyKey: `payos-${orderCode}`,
         status: PaymentAttemptStatus.PENDING,
@@ -179,7 +179,7 @@ export class PayosService {
       if (paymentInfo.status === 'PAID') {
         await this.paymentProcessing.processVerifiedResult(
           {
-            provider: PaymentProviderCode.SEPAY,
+            provider: PaymentProviderCode.PAYOS,
             providerEventId: `payos-return-${orderCode}-${Date.now()}`,
             providerReference: orderCode.toString(),
             providerTransactionId: paymentInfo.transactions?.[0]?.reference || `payos-${orderCode}`,
@@ -224,7 +224,7 @@ export class PayosService {
         const orderCodeStr = data.orderCode?.toString();
         await this.paymentProcessing.processVerifiedResult(
           {
-            provider: PaymentProviderCode.SEPAY,
+            provider: PaymentProviderCode.PAYOS,
             providerEventId: `payos-webhook-${data.orderCode}-${Date.now()}`,
             providerReference: orderCodeStr,
             providerTransactionId: data.reference || `payos-txn-${data.orderCode}`,
