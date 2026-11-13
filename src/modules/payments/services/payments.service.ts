@@ -6,6 +6,7 @@ import { ErrorCode } from '../../../common/errors/error-code.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import type { Prisma } from '../../../generated/prisma/client.js';
 import {
+  OrderActorType,
   ParentOrderStatus,
   PaymentAttemptStatus,
   PaymentRefundStatus,
@@ -34,7 +35,7 @@ export class PaymentsService {
     private readonly prisma: PrismaService,
     private readonly orderContract: PaymentIntegrationContractService,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
-    config: ConfigService,
+    private readonly config: ConfigService,
   ) {
     this.attemptTtlMinutes = Number(config.get<string>('PAYMENT_ATTEMPT_TTL_MINUTES') ?? 15);
   }
@@ -43,7 +44,7 @@ export class PaymentsService {
    * Tạo hoặc lấy lần thử đang hợp lệ. Số tiền luôn lấy từ snapshot đơn hàng, không nhận từ client.
    * Cùng Idempotency-Key trả về đúng lần thử đã tạo; muốn thử lại sau khi thất bại dùng khóa mới.
    */
-  async initiatePayment(buyerId: string, orderId: string, idempotencyKey: string | undefined, actor: PaymentActor) {
+  async initiatePayment(buyerId: string, orderId: string, idempotencyKey: string | undefined, actor?: PaymentActor) {
     const key = idempotencyKey?.trim();
     if (!key) {
       throw new AppException(ErrorCode.IDEMPOTENCY_KEY_REQUIRED, 'Yêu cầu truyền header Idempotency-Key', HttpStatus.BAD_REQUEST);
@@ -51,6 +52,7 @@ export class PaymentsService {
     if (key.length > MAX_IDEMPOTENCY_KEY_LENGTH) {
       throw new AppException(ErrorCode.VALIDATION_ERROR, `Idempotency-Key tối đa ${MAX_IDEMPOTENCY_KEY_LENGTH} ký tự`, HttpStatus.BAD_REQUEST);
     }
+    const resolvedActor: PaymentActor = actor ?? { type: OrderActorType.BUYER, userId: buyerId };
 
     return this.prisma.$transaction(async (tx) => {
       await this.orderContract.lockOrder(tx, orderId);
@@ -93,7 +95,7 @@ export class PaymentsService {
           where: { id: active.id },
           data: { status: PaymentAttemptStatus.EXPIRED, completedAt: now },
         });
-        await recordPaymentAudit(tx, { paymentId: payment.id, attemptId: active.id, action: PaymentAuditAction.PAYMENT_EXPIRED, actor });
+        await recordPaymentAudit(tx, { paymentId: payment.id, attemptId: active.id, action: PaymentAuditAction.PAYMENT_EXPIRED, actor: resolvedActor });
       }
 
       // Lần thử mới không bao giờ kéo dài hạn thanh toán của đơn.
@@ -118,7 +120,7 @@ export class PaymentsService {
         paymentId: payment.id,
         attemptId,
         action: PaymentAuditAction.PAYMENT_INITIATED,
-        actor,
+        actor: resolvedActor,
         previousStatus: payment.status,
         nextStatus: PaymentSummaryStatus.PENDING,
         metadata: { amountVnd: Number(order.totalVnd), provider: this.provider.code },
@@ -353,13 +355,15 @@ export class PaymentsService {
     currency: string,
     attempt: { id: string; provider: string; providerReference: string; amountVnd: bigint; status: PaymentAttemptStatus; expiresAt: Date },
   ) {
+    const amountNumber = Number(attempt.amountVnd);
+
     return {
       paymentId,
       attemptId: attempt.id,
       orderId,
       provider: attempt.provider,
       paymentReference: attempt.providerReference,
-      amountVnd: Number(attempt.amountVnd),
+      amountVnd: amountNumber,
       currency,
       status: attempt.status,
       expiresAt: attempt.expiresAt.toISOString(),

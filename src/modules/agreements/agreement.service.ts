@@ -179,7 +179,8 @@ export class AgreementService {
 
   private async ensureTemplate() {
     const path = 'templates/vendor-cooperation-agreement-v1.md';
-    const content = await readFile(resolve(path));
+    const raw = await readFile(resolve(path), 'utf8');
+    const content = Buffer.from(raw.replace(/\r\n/g, '\n'), 'utf8');
     const templateHash = sha256(content);
     const existing = await this.prisma.agreementTemplate.findUnique({ where: { documentType_version: { documentType: AgreementDocumentType.VENDOR_COOPERATION_AGREEMENT, version: this.templateVersion } } });
     if (existing) {
