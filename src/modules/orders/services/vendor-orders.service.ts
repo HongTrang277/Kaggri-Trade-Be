@@ -1,12 +1,22 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable, Optional } from '@nestjs/common';
 import { AppException } from '../../../common/errors/app.exception.js';
 import { ErrorCode } from '../../../common/errors/error-code.js';
 import { PrismaService } from '../../../database/prisma.service.js';
-import { OrderActorType, ParentOrderStatus, PaymentStatus, ReservationStatus, VendorOrderStatus } from '../../../generated/prisma/enums.js';
-import type { ConfirmPreorderDto, RejectPreorderDto } from '../dto/vendor-order-actions.dto.js';
+import {
+  DebtPaymentMode,
+  OrderActorType,
+  OrderFinancialStatus,
+  ParentOrderStatus,
+  PaymentStatus,
+  ReservationStatus,
+  VendorOrderStatus,
+} from '../../../generated/prisma/enums.js';
+import type { AcceptDeliveryDto, ConfirmPreorderDto, RejectPreorderDto } from '../dto/vendor-order-actions.dto.js';
 import type { VendorOrderQueryDto } from '../dto/order-query.dto.js';
 import type { VendorOrderPaginationResponseDto, VendorOrderResponseDto } from '../dto/order-response.dto.js';
 import type { PrismaTransactionClient } from '../../cart/contracts/checkout-quote.contract.js';
+import { CreditReservationService } from '../../debt-core/credit-reservation.service.js';
+import { OrderPaymentLifecycleHooks } from '../contracts/order-payment-lifecycle.js';
 import { InventoryReservationService } from './inventory-reservation.service.js';
 import { lockParentOrder } from './order-lock.js';
 
@@ -15,6 +25,8 @@ export class VendorOrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly reservationService: InventoryReservationService,
+    @Optional() private readonly creditReservation?: CreditReservationService,
+    @Optional() private readonly paymentHooks?: OrderPaymentLifecycleHooks,
   ) {}
 
   /**
@@ -167,26 +179,93 @@ export class VendorOrdersService {
       );
 
       if (allConfirmed) {
-        // Mở hạn chót thanh toán 15 phút cho Buyer
         const paymentExpiresAt = new Date(now.getTime() + 15 * 60 * 1000);
-        await tx.parentOrder.update({
-          where: { id: vo.parentOrderId },
-          data: {
-            status: ParentOrderStatus.READY_FOR_PAYMENT,
-            paymentStatus: PaymentStatus.PENDING,
-            paymentExpiresAt,
-          },
-        });
+        const parentPaymentMode = vo.parentOrder.paymentMode ?? DebtPaymentMode.FULL_PAYMENT;
+        const upfrontTotal = Number(vo.parentOrder.requiredUpfrontTotalVnd ?? vo.parentOrder.totalVnd);
+        const noUpfrontDue =
+          parentPaymentMode !== DebtPaymentMode.FULL_PAYMENT && upfrontTotal === 0;
 
-        await tx.orderStatusHistory.create({
-          data: {
-            parentOrderId: vo.parentOrderId,
-            actorType: OrderActorType.SYSTEM,
-            previousStatus: ParentOrderStatus.AWAITING_VENDOR_CONFIRMATION,
-            newStatus: ParentOrderStatus.READY_FOR_PAYMENT,
-            reason: 'Tất cả nhà cung cấp đã xác nhận nguồn cung. Bắt đầu hạn chót thanh toán 15 phút.',
-          },
-        });
+        if (parentPaymentMode !== DebtPaymentMode.FULL_PAYMENT && this.creditReservation) {
+          const allSiblings = await tx.vendorOrder.findMany({
+            where: { parentOrderId: vo.parentOrderId },
+            select: { id: true, merchandiseSubtotalVnd: true, paymentTermsSnapshot: true },
+          });
+          const firstSnapshot = allSiblings[0]?.paymentTermsSnapshot as
+            | { upfrontBps?: number }
+            | null
+            | undefined;
+
+          await this.creditReservation.reserveForOrder(tx, {
+            buyerId: vo.parentOrder.buyerId,
+            checkoutAttemptId: `preorder-${vo.parentOrderId}`,
+            paymentMode: parentPaymentMode,
+            ...(firstSnapshot?.upfrontBps !== undefined
+              ? { upfrontBps: firstSnapshot.upfrontBps }
+              : {}),
+            ...(vo.parentOrder.policyVersionId
+              ? { policyVersionId: vo.parentOrder.policyVersionId }
+              : {}),
+            expiresAt: paymentExpiresAt,
+            vendorOrders: allSiblings.map((s) => ({
+              vendorOrderId: s.id,
+              goodsAmountVnd: Number(s.merchandiseSubtotalVnd),
+            })),
+          });
+
+          if (noUpfrontDue) {
+            await this.creditReservation.commitReservationsForOrder(tx, vo.parentOrderId);
+          }
+        }
+
+        if (noUpfrontDue) {
+          await tx.parentOrder.update({
+            where: { id: vo.parentOrderId },
+            data: {
+              status: ParentOrderStatus.FINANCIAL_AUTHORIZED,
+              financialStatus: OrderFinancialStatus.FINANCIAL_AUTHORIZED,
+              paymentStatus: PaymentStatus.NOT_REQUESTED,
+              paymentExpiresAt: null,
+            },
+          });
+
+          await tx.vendorOrder.updateMany({
+            where: { parentOrderId: vo.parentOrderId },
+            data: {
+              status: VendorOrderStatus.FINANCIAL_AUTHORIZED,
+              financialStatus: OrderFinancialStatus.FINANCIAL_AUTHORIZED,
+            },
+          });
+
+          await tx.orderStatusHistory.create({
+            data: {
+              parentOrderId: vo.parentOrderId,
+              actorType: OrderActorType.SYSTEM,
+              previousStatus: ParentOrderStatus.AWAITING_VENDOR_CONFIRMATION,
+              newStatus: ParentOrderStatus.FINANCIAL_AUTHORIZED,
+              reason: 'Tất cả nhà cung cấp đã xác nhận nguồn cung và đơn được bảo chứng hạn mức tín dụng.',
+            },
+          });
+        } else {
+          // Mở hạn chót thanh toán 15 phút cho Buyer
+          await tx.parentOrder.update({
+            where: { id: vo.parentOrderId },
+            data: {
+              status: ParentOrderStatus.READY_FOR_PAYMENT,
+              paymentStatus: PaymentStatus.PENDING,
+              paymentExpiresAt,
+            },
+          });
+
+          await tx.orderStatusHistory.create({
+            data: {
+              parentOrderId: vo.parentOrderId,
+              actorType: OrderActorType.SYSTEM,
+              previousStatus: ParentOrderStatus.AWAITING_VENDOR_CONFIRMATION,
+              newStatus: ParentOrderStatus.READY_FOR_PAYMENT,
+              reason: 'Tất cả nhà cung cấp đã xác nhận nguồn cung. Bắt đầu hạn chót thanh toán 15 phút.',
+            },
+          });
+        }
       }
 
       return this.mapVendorOrder(updatedVo);
@@ -292,10 +371,13 @@ export class VendorOrdersService {
         throw new AppException(ErrorCode.FORBIDDEN, 'Bạn không có quyền thực hiện thao tác này', HttpStatus.FORBIDDEN);
       }
 
-      if (vo.status !== VendorOrderStatus.PAID) {
+      if (
+        vo.status !== VendorOrderStatus.PAID &&
+        vo.status !== VendorOrderStatus.FINANCIAL_AUTHORIZED
+      ) {
         throw new AppException(
           ErrorCode.INVALID_ORDER_TRANSITION,
-          'Chỉ được bắt đầu chuẩn bị hàng khi đơn hàng đã được thanh toán (PAID)',
+          'Chỉ được bắt đầu chuẩn bị hàng khi đơn hàng đã được thanh toán (PAID) hoặc được xác nhận điều kiện tài chính',
           HttpStatus.BAD_REQUEST,
         );
       }
@@ -310,7 +392,10 @@ export class VendorOrdersService {
       });
 
       // Cập nhật trạng thái đơn cha sang PROCESSING nếu chưa
-      if (vo.parentOrder.status === ParentOrderStatus.PAID) {
+      if (
+        vo.parentOrder.status === ParentOrderStatus.PAID ||
+        vo.parentOrder.status === ParentOrderStatus.FINANCIAL_AUTHORIZED
+      ) {
         await tx.parentOrder.update({
           where: { id: vo.parentOrderId },
           data: { status: ParentOrderStatus.PROCESSING },
@@ -358,10 +443,14 @@ export class VendorOrdersService {
         throw new AppException(ErrorCode.FORBIDDEN, 'Bạn không có quyền thực hiện thao tác này', HttpStatus.FORBIDDEN);
       }
 
-      if (vo.status !== VendorOrderStatus.PAID && vo.status !== VendorOrderStatus.PREPARING) {
+      if (
+        vo.status !== VendorOrderStatus.PAID &&
+        vo.status !== VendorOrderStatus.FINANCIAL_AUTHORIZED &&
+        vo.status !== VendorOrderStatus.PREPARING
+      ) {
         throw new AppException(
           ErrorCode.INVALID_ORDER_TRANSITION,
-          'Chỉ có thể phân bổ tồn kho thực tế khi đơn hàng đã thanh toán',
+          'Chỉ có thể phân bổ tồn kho thực tế khi đơn hàng đã được xác nhận tài chính / thanh toán',
           HttpStatus.BAD_REQUEST,
         );
       }
@@ -422,7 +511,11 @@ export class VendorOrdersService {
         throw new AppException(ErrorCode.FORBIDDEN, 'Bạn không có quyền thao tác đơn này', HttpStatus.FORBIDDEN);
       }
 
-      if (vo.status !== VendorOrderStatus.PAID && vo.status !== VendorOrderStatus.PREPARING) {
+      if (
+        vo.status !== VendorOrderStatus.PAID &&
+        vo.status !== VendorOrderStatus.FINANCIAL_AUTHORIZED &&
+        vo.status !== VendorOrderStatus.PREPARING
+      ) {
         throw new AppException(
           ErrorCode.INVALID_ORDER_TRANSITION,
           `Đơn hàng đang ở trạng thái "${vo.status}", chưa thể chuyển sang sẵn sàng giao`,
@@ -479,6 +572,258 @@ export class VendorOrdersService {
     });
   }
 
+  /**
+   * Vendor bàn giao vận chuyển (READY_TO_SHIP -> SHIPPED).
+   */
+  async shipOrder(vendorUserId: string, vendorOrderId: string): Promise<VendorOrderResponseDto> {
+    const vendor = await this.getVendorProfile(vendorUserId);
+
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrderOfVendorOrder(tx, vendorOrderId);
+      const vo = await tx.vendorOrder.findUnique({ where: { id: vendorOrderId } });
+      if (!vo) {
+        throw new AppException(ErrorCode.ORDER_NOT_FOUND, 'Không tìm thấy đơn hàng', HttpStatus.NOT_FOUND);
+      }
+      if (vo.vendorId !== vendor.id) {
+        throw new AppException(ErrorCode.FORBIDDEN, 'Bạn không có quyền thao tác đơn này', HttpStatus.FORBIDDEN);
+      }
+      if (vo.status !== VendorOrderStatus.READY_TO_SHIP) {
+        throw new AppException(
+          ErrorCode.INVALID_ORDER_TRANSITION,
+          `Đơn hàng đang ở trạng thái "${vo.status}", cần ở READY_TO_SHIP để giao vận chuyển`,
+          HttpStatus.CONFLICT,
+        );
+      }
+
+      const now = new Date();
+      const updatedVo = await tx.vendorOrder.update({
+        where: { id: vendorOrderId },
+        data: { status: VendorOrderStatus.SHIPPED, shippedAt: now },
+        include: { vendor: { select: { id: true, displayName: true } }, items: true },
+      });
+
+      const siblings = await tx.vendorOrder.findMany({
+        where: { parentOrderId: vo.parentOrderId },
+        select: { status: true },
+      });
+      const allShippedOrBeyond = siblings.every(
+        (s) =>
+          s.status === VendorOrderStatus.SHIPPED ||
+          s.status === VendorOrderStatus.DELIVERED ||
+          s.status === VendorOrderStatus.COMPLETED,
+      );
+      if (allShippedOrBeyond) {
+        await tx.parentOrder.update({
+          where: { id: vo.parentOrderId },
+          data: { status: ParentOrderStatus.SHIPPED },
+        });
+      }
+
+      await tx.orderStatusHistory.create({
+        data: {
+          parentOrderId: vo.parentOrderId,
+          vendorOrderId: vo.id,
+          actorType: OrderActorType.VENDOR,
+          actorUserId: vendorUserId,
+          previousStatus: vo.status,
+          newStatus: VendorOrderStatus.SHIPPED,
+          reason: 'Nhà cung cấp đã bàn giao đơn hàng cho vận chuyển',
+        },
+      });
+
+      return this.mapVendorOrder(updatedVo);
+    });
+  }
+
+  /**
+   * Đánh dấu đơn hàng đã giao tới nơi (SHIPPED -> DELIVERED) để Buyer nghiệm thu.
+   */
+  async markDelivered(vendorUserId: string, vendorOrderId: string): Promise<VendorOrderResponseDto> {
+    const vendor = await this.getVendorProfile(vendorUserId);
+
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrderOfVendorOrder(tx, vendorOrderId);
+      const vo = await tx.vendorOrder.findUnique({ where: { id: vendorOrderId } });
+      if (!vo) {
+        throw new AppException(ErrorCode.ORDER_NOT_FOUND, 'Không tìm thấy đơn hàng', HttpStatus.NOT_FOUND);
+      }
+      if (vo.vendorId !== vendor.id) {
+        throw new AppException(ErrorCode.FORBIDDEN, 'Bạn không có quyền thao tác đơn này', HttpStatus.FORBIDDEN);
+      }
+      if (
+        vo.status !== VendorOrderStatus.SHIPPED &&
+        vo.status !== VendorOrderStatus.READY_TO_SHIP
+      ) {
+        throw new AppException(
+          ErrorCode.INVALID_ORDER_TRANSITION,
+          `Đơn hàng đang ở trạng thái "${vo.status}", không thể đánh dấu đã giao`,
+          HttpStatus.CONFLICT,
+        );
+      }
+
+      const now = new Date();
+      const updatedVo = await tx.vendorOrder.update({
+        where: { id: vendorOrderId },
+        data: {
+          status: VendorOrderStatus.DELIVERED,
+          shippedAt: vo.shippedAt ?? now,
+          deliveredAt: now,
+        },
+        include: { vendor: { select: { id: true, displayName: true } }, items: true },
+      });
+
+      const siblings = await tx.vendorOrder.findMany({
+        where: { parentOrderId: vo.parentOrderId },
+        select: { status: true },
+      });
+      const allDeliveredOrDone = siblings.every(
+        (s) => s.status === VendorOrderStatus.DELIVERED || s.status === VendorOrderStatus.COMPLETED,
+      );
+      if (allDeliveredOrDone) {
+        await tx.parentOrder.update({
+          where: { id: vo.parentOrderId },
+          data: { status: ParentOrderStatus.DELIVERED },
+        });
+      }
+
+      await tx.orderStatusHistory.create({
+        data: {
+          parentOrderId: vo.parentOrderId,
+          vendorOrderId: vo.id,
+          actorType: OrderActorType.VENDOR,
+          actorUserId: vendorUserId,
+          previousStatus: vo.status,
+          newStatus: VendorOrderStatus.DELIVERED,
+          reason: 'Đơn hàng đã giao tới điểm nhận của Người mua',
+        },
+      });
+
+      return this.mapVendorOrder(updatedVo);
+    });
+  }
+
+  /**
+   * Buyer nghiệm thu đơn hàng con (DELIVERED / SHIPPED / READY_TO_SHIP -> COMPLETED),
+   * tiêu thụ tồn kho và kích hoạt ghi nhận AR/AP công nợ trong cùng transaction.
+   */
+  async acceptDelivery(
+    buyerId: string,
+    vendorOrderId: string,
+    dto?: AcceptDeliveryDto,
+  ): Promise<VendorOrderResponseDto> {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockOrderOfVendorOrder(tx, vendorOrderId);
+      const vo = await tx.vendorOrder.findUnique({
+        where: { id: vendorOrderId },
+        include: {
+          parentOrder: true,
+          vendor: { select: { id: true, displayName: true } },
+          items: true,
+        },
+      });
+
+      if (!vo) {
+        throw new AppException(ErrorCode.ORDER_NOT_FOUND, 'Không tìm thấy đơn hàng con', HttpStatus.NOT_FOUND);
+      }
+      if (vo.parentOrder.buyerId !== buyerId) {
+        throw new AppException(ErrorCode.FORBIDDEN, 'Bạn không có quyền nghiệm thu đơn hàng này', HttpStatus.FORBIDDEN);
+      }
+
+      const acceptanceRef = dto?.acceptanceRef?.trim() || `ACC-${vo.orderNumber}`;
+      if (vo.status === VendorOrderStatus.COMPLETED) {
+        if (vo.acceptanceRef === acceptanceRef) {
+          return this.mapVendorOrder(vo);
+        }
+        throw new AppException(
+          ErrorCode.INVALID_ORDER_TRANSITION,
+          'Đơn hàng này đã được nghiệm thu trước đó',
+          HttpStatus.CONFLICT,
+        );
+      }
+
+      const acceptableStatuses: VendorOrderStatus[] = [
+        VendorOrderStatus.READY_TO_SHIP,
+        VendorOrderStatus.SHIPPED,
+        VendorOrderStatus.DELIVERED,
+      ];
+      if (!acceptableStatuses.includes(vo.status)) {
+        throw new AppException(
+          ErrorCode.INVALID_ORDER_TRANSITION,
+          `Đơn hàng đang ở trạng thái "${vo.status}", chưa đủ điều kiện nghiệm thu`,
+          HttpStatus.CONFLICT,
+        );
+      }
+
+      const committedGoodsVnd = Number(vo.merchandiseSubtotalVnd);
+      const acceptedGoodsVnd =
+        dto?.acceptedGoodsAmountVnd !== undefined ? dto.acceptedGoodsAmountVnd : committedGoodsVnd;
+
+      if (acceptedGoodsVnd < 0 || acceptedGoodsVnd > committedGoodsVnd) {
+        throw new AppException(
+          ErrorCode.SNAPSHOT_CHANGED,
+          `Giá trị nghiệm thu (${acceptedGoodsVnd} VND) không được âm hoặc vượt quá giá trị hàng đã cam kết (${committedGoodsVnd} VND)`,
+          HttpStatus.CONFLICT,
+        );
+      }
+
+      const now = new Date();
+      await this.reservationService.consumeReservationsForVendorOrder(tx, vo.id);
+
+      const updatedVo = await tx.vendorOrder.update({
+        where: { id: vo.id },
+        data: {
+          status: VendorOrderStatus.COMPLETED,
+          shippedAt: vo.shippedAt ?? now,
+          deliveredAt: vo.deliveredAt ?? now,
+          acceptedAt: now,
+          acceptedGoodsAmountVnd: BigInt(acceptedGoodsVnd),
+          acceptanceRef,
+        },
+        include: {
+          vendor: { select: { id: true, displayName: true } },
+          items: true,
+        },
+      });
+
+      const siblings = await tx.vendorOrder.findMany({
+        where: { parentOrderId: vo.parentOrderId },
+        select: { status: true },
+      });
+      if (siblings.every((s) => s.status === VendorOrderStatus.COMPLETED)) {
+        await tx.parentOrder.update({
+          where: { id: vo.parentOrderId },
+          data: { status: ParentOrderStatus.COMPLETED },
+        });
+      }
+
+      await tx.orderStatusHistory.create({
+        data: {
+          parentOrderId: vo.parentOrderId,
+          vendorOrderId: vo.id,
+          actorType: OrderActorType.BUYER,
+          actorUserId: buyerId,
+          previousStatus: vo.status,
+          newStatus: VendorOrderStatus.COMPLETED,
+          reason:
+            dto?.note?.trim() ||
+            `Người mua xác nhận nghiệm thu hàng (${acceptedGoodsVnd.toLocaleString('vi-VN')} VND)`,
+        },
+      });
+
+      await this.paymentHooks?.notifyDeliveryAccepted(tx, {
+        parentOrderId: vo.parentOrderId,
+        vendorOrderId: vo.id,
+        acceptanceRef,
+        acceptedAt: now,
+        acceptedGoodsAmountVnd: acceptedGoodsVnd,
+        actorType: OrderActorType.BUYER,
+        actorUserId: buyerId,
+      });
+
+      return this.mapVendorOrder(updatedVo);
+    });
+  }
+
   private async lockOrderOfVendorOrder(tx: PrismaTransactionClient, vendorOrderId: string): Promise<void> {
     const vendorOrder = await tx.vendorOrder.findUnique({
       where: { id: vendorOrderId },
@@ -507,10 +852,23 @@ export class VendorOrdersService {
       vendorId: vo.vendorId,
       vendorDisplayName: vo.vendor?.displayName || 'Nhà cung cấp',
       status: vo.status,
+      paymentMode: vo.paymentMode ?? DebtPaymentMode.FULL_PAYMENT,
+      financialStatus: vo.financialStatus ?? OrderFinancialStatus.PENDING_AUTHORIZATION,
       merchandiseSubtotalVnd: Number(vo.merchandiseSubtotalVnd),
       shippingFeeVnd: Number(vo.shippingFeeVnd),
       totalVnd: Number(vo.totalVnd),
+      requiredUpfrontGoodsVnd: Number(vo.requiredUpfrontGoodsVnd ?? 0),
+      requiredUpfrontTotalVnd: Number(vo.requiredUpfrontTotalVnd ?? 0),
+      creditAmountVnd: Number(vo.creditAmountVnd ?? 0),
       confirmedAt: vo.confirmedAt ? vo.confirmedAt.toISOString() : null,
+      shippedAt: vo.shippedAt ? vo.shippedAt.toISOString() : null,
+      deliveredAt: vo.deliveredAt ? vo.deliveredAt.toISOString() : null,
+      acceptedAt: vo.acceptedAt ? vo.acceptedAt.toISOString() : null,
+      acceptedGoodsAmountVnd:
+        vo.acceptedGoodsAmountVnd !== null && vo.acceptedGoodsAmountVnd !== undefined
+          ? Number(vo.acceptedGoodsAmountVnd)
+          : null,
+      acceptanceRef: vo.acceptanceRef ?? null,
       rejectionReason: vo.rejectionReason,
       estimatedReadyAt: vo.estimatedReadyAt ? vo.estimatedReadyAt.toISOString() : null,
       vendorNote: vo.vendorNote,

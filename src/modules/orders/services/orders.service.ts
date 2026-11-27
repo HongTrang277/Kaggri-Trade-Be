@@ -4,8 +4,19 @@ import { createHash } from 'node:crypto';
 import { AppException } from '../../../common/errors/app.exception.js';
 import { ErrorCode } from '../../../common/errors/error-code.js';
 import { PrismaService } from '../../../database/prisma.service.js';
-import { CheckoutType, OrderActorType, ParentOrderStatus, PaymentStatus, VendorOrderStatus } from '../../../generated/prisma/enums.js';
+import {
+  CheckoutType,
+  CreditReservationStatus,
+  DebtPaymentMode,
+  OrderActorType,
+  OrderFinancialStatus,
+  ParentOrderStatus,
+  PaymentStatus,
+  VendorOrderStatus,
+} from '../../../generated/prisma/enums.js';
 import { CheckoutQuoteContractService } from '../../cart/contracts/checkout-quote.contract.js';
+import { CreditReservationService } from '../../debt-core/credit-reservation.service.js';
+import { DebtCheckoutService } from '../../debt-core/debt-checkout.service.js';
 import { OrderPaymentLifecycleHooks } from '../contracts/order-payment-lifecycle.js';
 import type { CancelOrderDto } from '../dto/vendor-order-actions.dto.js';
 import type { CreateOrderDto } from '../dto/create-order.dto.js';
@@ -31,6 +42,8 @@ export class OrdersService {
     private readonly orderNumberGen: OrderNumberGenerator,
     config: ConfigService,
     @Optional() private readonly paymentHooks?: OrderPaymentLifecycleHooks,
+    @Optional() private readonly debtCheckout?: DebtCheckoutService,
+    @Optional() private readonly creditReservation?: CreditReservationService,
   ) {
     const payTtl = config.get<string | number>('ORDER_PAYMENT_TTL_MINUTES');
     this.paymentTtlMinutes = payTtl ? Number(payTtl) : 15;
@@ -54,8 +67,21 @@ export class OrdersService {
       );
     }
 
+    const paymentMode = dto.paymentMode ?? DebtPaymentMode.FULL_PAYMENT;
+    const hashPayload =
+      paymentMode === DebtPaymentMode.FULL_PAYMENT &&
+      dto.upfrontBps === undefined &&
+      !dto.policyVersionId
+        ? { buyerId, checkoutQuoteId: dto.checkoutQuoteId }
+        : {
+            buyerId,
+            checkoutQuoteId: dto.checkoutQuoteId,
+            paymentMode,
+            upfrontBps: dto.upfrontBps ?? null,
+            policyVersionId: dto.policyVersionId ?? null,
+          };
     const requestHash = createHash('sha256')
-      .update(JSON.stringify({ buyerId, checkoutQuoteId: dto.checkoutQuoteId }))
+      .update(JSON.stringify(hashPayload))
       .digest('hex');
 
     // 1. Kiểm tra Idempotency Record trước khi thực thi
@@ -86,16 +112,53 @@ export class OrdersService {
       // Revalidate CheckoutQuote với sản phẩm, giá, tồn kho và Vendor eligibility
       const quote = await this.quoteContract.validateQuoteForOrderCreation(dto.checkoutQuoteId, buyerId, tx);
 
+      const preparedTerms = this.debtCheckout
+        ? await this.debtCheckout.validateAndPrepareOrderTerms(tx, buyerId, quote, {
+            checkoutQuoteId: quote.id,
+            paymentMode,
+            ...(dto.upfrontBps !== undefined ? { upfrontBps: dto.upfrontBps } : {}),
+            ...(dto.policyVersionId ? { policyVersionId: dto.policyVersionId } : {}),
+          })
+        : null;
+
+      if (paymentMode !== DebtPaymentMode.FULL_PAYMENT && !preparedTerms) {
+        throw new AppException(
+          ErrorCode.CREDIT_NOT_APPROVED,
+          'Hệ thống công nợ chưa sẵn sàng xử lý hình thức mua chịu',
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
+      }
+
       const orderNumber = this.orderNumberGen.generateParentOrderNumber();
       const now = new Date();
 
       const isStock = quote.checkoutType === CheckoutType.IN_STOCK;
-      const initialParentStatus = isStock
-        ? ParentOrderStatus.PENDING_PAYMENT
-        : ParentOrderStatus.AWAITING_VENDOR_CONFIRMATION;
-      const initialPaymentStatus = isStock ? PaymentStatus.PENDING : PaymentStatus.NOT_REQUESTED;
+      const requiredUpfrontGoodsVnd = preparedTerms
+        ? preparedTerms.requiredUpfrontGoodsVnd
+        : quote.merchandiseSubtotalVnd;
+      const requiredUpfrontTotalVnd = preparedTerms
+        ? preparedTerms.requiredUpfrontTotalVnd
+        : quote.totalVnd;
+      const creditAmountVnd = preparedTerms ? preparedTerms.creditAmountVnd : 0;
+      const noUpfrontDueNow =
+        isStock && paymentMode !== DebtPaymentMode.FULL_PAYMENT && requiredUpfrontTotalVnd === 0;
 
-      const paymentExpiresAt = isStock ? new Date(now.getTime() + this.paymentTtlMinutes * 60 * 1000) : null;
+      const initialParentStatus = !isStock
+        ? ParentOrderStatus.AWAITING_VENDOR_CONFIRMATION
+        : noUpfrontDueNow
+          ? ParentOrderStatus.FINANCIAL_AUTHORIZED
+          : ParentOrderStatus.PENDING_PAYMENT;
+
+      const initialPaymentStatus = !isStock || noUpfrontDueNow
+        ? PaymentStatus.NOT_REQUESTED
+        : PaymentStatus.PENDING;
+
+      const initialFinancialStatus = noUpfrontDueNow
+        ? OrderFinancialStatus.FINANCIAL_AUTHORIZED
+        : OrderFinancialStatus.PENDING_AUTHORIZATION;
+
+      const paymentExpiresAt =
+        isStock && !noUpfrontDueNow ? new Date(now.getTime() + this.paymentTtlMinutes * 60 * 1000) : null;
       const confirmationExpiresAt = !isStock
         ? new Date(now.getTime() + this.confirmationTtlHours * 3600 * 1000)
         : null;
@@ -109,9 +172,15 @@ export class OrdersService {
           checkoutType: quote.checkoutType,
           status: initialParentStatus,
           paymentStatus: initialPaymentStatus,
+          paymentMode,
+          financialStatus: initialFinancialStatus,
+          policyVersionId: preparedTerms?.policyVersionId ?? null,
           merchandiseSubtotalVnd: BigInt(quote.merchandiseSubtotalVnd),
           shippingFeeVnd: BigInt(quote.shippingFeeVnd),
           totalVnd: BigInt(quote.totalVnd),
+          requiredUpfrontGoodsVnd: BigInt(requiredUpfrontGoodsVnd),
+          requiredUpfrontTotalVnd: BigInt(requiredUpfrontTotalVnd),
+          creditAmountVnd: BigInt(creditAmountVnd),
           deliveryAddressSnapshot: quote.deliveryAddress as any,
           paymentExpiresAt,
           confirmationExpiresAt,
@@ -119,13 +188,18 @@ export class OrdersService {
       });
 
       // Tạo các VendorOrder và OrderItems
-      const initialVendorStatus = isStock
-        ? VendorOrderStatus.PENDING_PAYMENT
-        : VendorOrderStatus.AWAITING_CONFIRMATION;
+      const initialVendorStatus = !isStock
+        ? VendorOrderStatus.AWAITING_CONFIRMATION
+        : noUpfrontDueNow
+          ? VendorOrderStatus.FINANCIAL_AUTHORIZED
+          : VendorOrderStatus.PENDING_PAYMENT;
+
+      const createdVendorOrdersForCredit: Array<{ vendorOrderId: string; goodsAmountVnd: number }> = [];
 
       for (let idx = 0; idx < quote.vendorGroups.length; idx++) {
         const vg = quote.vendorGroups[idx]!;
         const voNumber = this.orderNumberGen.generateVendorOrderNumber(orderNumber, idx);
+        const vgTerms = preparedTerms?.vendorOrderTerms.find((t) => t.vendorGroupId === vg.id);
 
         const vendorOrder = await tx.vendorOrder.create({
           data: {
@@ -133,10 +207,21 @@ export class OrdersService {
             parentOrderId: parentOrder.id,
             vendorId: vg.vendorId,
             status: initialVendorStatus,
+            financialStatus: initialFinancialStatus,
+            paymentMode,
             merchandiseSubtotalVnd: BigInt(vg.merchandiseSubtotalVnd),
             shippingFeeVnd: BigInt(vg.shippingFeeVnd),
             totalVnd: BigInt(vg.totalVnd),
+            requiredUpfrontGoodsVnd: BigInt(vgTerms ? vgTerms.upfrontGoodsVnd : vg.merchandiseSubtotalVnd),
+            requiredUpfrontTotalVnd: BigInt(vgTerms ? vgTerms.upfrontTotalVnd : vg.totalVnd),
+            creditAmountVnd: BigInt(vgTerms ? vgTerms.creditAmountVnd : 0),
+            ...(vgTerms ? { paymentTermsSnapshot: vgTerms.termsSnapshot as any } : {}),
           },
+        });
+
+        createdVendorOrdersForCredit.push({
+          vendorOrderId: vendorOrder.id,
+          goodsAmountVnd: vg.merchandiseSubtotalVnd,
         });
 
         for (const item of vg.items) {
@@ -164,6 +249,23 @@ export class OrdersService {
               paymentExpiresAt || undefined,
             );
           }
+        }
+      }
+
+      if (isStock && paymentMode !== DebtPaymentMode.FULL_PAYMENT && this.creditReservation) {
+        const reservationExpiresAt =
+          paymentExpiresAt ?? new Date(now.getTime() + this.paymentTtlMinutes * 60 * 1000);
+        await this.creditReservation.reserveForOrder(tx, {
+          buyerId,
+          checkoutAttemptId: idempotencyKey,
+          paymentMode,
+          ...(preparedTerms ? { upfrontBps: preparedTerms.upfrontBps } : {}),
+          ...(preparedTerms?.policyVersionId ? { policyVersionId: preparedTerms.policyVersionId } : {}),
+          expiresAt: reservationExpiresAt,
+          vendorOrders: createdVendorOrdersForCredit,
+        });
+        if (noUpfrontDueNow) {
+          await this.creditReservation.commitReservationsForOrder(tx, parentOrder.id);
         }
       }
 
@@ -382,8 +484,13 @@ export class OrdersService {
         data: { status: VendorOrderStatus.CANCELLED },
       });
 
-      // Giải phóng tồn kho đã giữ (nếu có)
+      // Giải phóng tồn kho đã giữ (nếu có) và hạn mức giữ chỗ công nợ
       await this.reservationService.releaseReservationsForOrder(tx, orderId);
+      await this.creditReservation?.releaseReservationsForOrder(
+        tx,
+        orderId,
+        CreditReservationStatus.RELEASED,
+      );
 
       // Ghi nhật ký trạng thái
       await tx.orderStatusHistory.create({
@@ -517,8 +624,13 @@ export class OrdersService {
         data: { status: VendorOrderStatus.CANCELLED },
       });
 
-      // Giải phóng kho đã giữ
+      // Giải phóng kho đã giữ và hạn mức giữ chỗ công nợ (nếu chưa nghiệm thu)
       await this.reservationService.releaseReservationsForOrder(tx, orderId);
+      await this.creditReservation?.releaseReservationsForOrder(
+        tx,
+        orderId,
+        CreditReservationStatus.RELEASED,
+      );
 
       await tx.orderStatusHistory.create({
         data: {
@@ -562,9 +674,15 @@ export class OrdersService {
       checkoutType: o.checkoutType,
       status: o.status,
       paymentStatus: o.paymentStatus,
+      paymentMode: o.paymentMode ?? DebtPaymentMode.FULL_PAYMENT,
+      financialStatus: o.financialStatus ?? OrderFinancialStatus.PENDING_AUTHORIZATION,
+      policyVersionId: o.policyVersionId ?? null,
       merchandiseSubtotalVnd: Number(o.merchandiseSubtotalVnd),
       shippingFeeVnd: Number(o.shippingFeeVnd),
       totalVnd: Number(o.totalVnd),
+      requiredUpfrontGoodsVnd: Number(o.requiredUpfrontGoodsVnd ?? 0),
+      requiredUpfrontTotalVnd: Number(o.requiredUpfrontTotalVnd ?? 0),
+      creditAmountVnd: Number(o.creditAmountVnd ?? 0),
       deliveryAddress: o.deliveryAddressSnapshot,
       paymentExpiresAt: o.paymentExpiresAt ? o.paymentExpiresAt.toISOString() : null,
       confirmationExpiresAt: o.confirmationExpiresAt ? o.confirmationExpiresAt.toISOString() : null,
@@ -575,10 +693,23 @@ export class OrdersService {
         vendorId: vo.vendorId,
         vendorDisplayName: vo.vendor?.displayName || 'Nhà cung cấp',
         status: vo.status,
+        paymentMode: vo.paymentMode ?? DebtPaymentMode.FULL_PAYMENT,
+        financialStatus: vo.financialStatus ?? OrderFinancialStatus.PENDING_AUTHORIZATION,
         merchandiseSubtotalVnd: Number(vo.merchandiseSubtotalVnd),
         shippingFeeVnd: Number(vo.shippingFeeVnd),
         totalVnd: Number(vo.totalVnd),
+        requiredUpfrontGoodsVnd: Number(vo.requiredUpfrontGoodsVnd ?? 0),
+        requiredUpfrontTotalVnd: Number(vo.requiredUpfrontTotalVnd ?? 0),
+        creditAmountVnd: Number(vo.creditAmountVnd ?? 0),
         confirmedAt: vo.confirmedAt ? vo.confirmedAt.toISOString() : null,
+        shippedAt: vo.shippedAt ? vo.shippedAt.toISOString() : null,
+        deliveredAt: vo.deliveredAt ? vo.deliveredAt.toISOString() : null,
+        acceptedAt: vo.acceptedAt ? vo.acceptedAt.toISOString() : null,
+        acceptedGoodsAmountVnd:
+          vo.acceptedGoodsAmountVnd !== null && vo.acceptedGoodsAmountVnd !== undefined
+            ? Number(vo.acceptedGoodsAmountVnd)
+            : null,
+        acceptanceRef: vo.acceptanceRef ?? null,
         rejectionReason: vo.rejectionReason,
         estimatedReadyAt: vo.estimatedReadyAt ? vo.estimatedReadyAt.toISOString() : null,
         vendorNote: vo.vendorNote,

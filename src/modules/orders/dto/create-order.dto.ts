@@ -1,5 +1,6 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsUUID } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsEnum, IsInt, IsNotEmpty, IsOptional, IsUUID, Max, Min } from 'class-validator';
+import { DebtPaymentMode } from '../../../generated/prisma/enums.js';
 
 export class CreateOrderDto {
   @ApiProperty({
@@ -9,4 +10,31 @@ export class CreateOrderDto {
   @IsUUID('4')
   @IsNotEmpty()
   checkoutQuoteId!: string;
+
+  @ApiPropertyOptional({
+    enum: DebtPaymentMode,
+    description: 'Hình thức thanh toán (mặc định FULL_PAYMENT)',
+    default: DebtPaymentMode.FULL_PAYMENT,
+  })
+  @IsOptional()
+  @IsEnum(DebtPaymentMode)
+  paymentMode?: DebtPaymentMode;
+
+  @ApiPropertyOptional({
+    description: 'Tỷ lệ trả trước / đặt cọc (basis points 0..10000, ví dụ 3000 = 30%)',
+    minimum: 0,
+    maximum: 10000,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10000)
+  upfrontBps?: number;
+
+  @ApiPropertyOptional({
+    description: 'ID phiên bản chính sách tín dụng đang áp dụng',
+  })
+  @IsOptional()
+  @IsUUID('4')
+  policyVersionId?: string;
 }

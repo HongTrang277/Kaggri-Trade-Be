@@ -157,6 +157,25 @@ model User {
   payments             Payment[]
   approvedRefunds      PaymentRefund[]      @relation("RefundApprover")
   paymentAuditEvents   PaymentAuditEvent[]
+  creditApplications          CreditApplication[]   @relation("BuyerCreditApplications")
+  reviewedCreditApplications  CreditApplication[]   @relation("CreditApplicationReviewer")
+  creditAccounts              CreditAccount[]
+  approvedCreditPolicies      CreditPolicyVersion[] @relation("CreditPolicyApprover")
+  acceptedCreditPolicies      CreditPolicyVersion[] @relation("CreditPolicyAcceptor")
+  changedCreditBudgets        CreditBudget[]        @relation("CreditBudgetChanger")
+  receivables                 Receivable[]
+  debtPayments                DebtPayment[]
+  debtLedgerEntries           DebtLedgerEntry[]     @relation("DebtLedgerActor")
+  approvedDebtAdjustments     DebtAdjustment[]      @relation("DebtAdjustmentApprover")
+  finalizedSettlements        Settlement[]          @relation("SettlementFinalizer")
+  initiatedPayouts            VendorPayout[]        @relation("PayoutInitiator")
+  requestedExtensions         ExtensionRequest[]    @relation("ExtensionRequester")
+  reviewedExtensions          ExtensionRequest[]    @relation("ExtensionReviewer")
+  approvedDueDateHistories    DueDateHistory[]      @relation("DueDateApprover")
+  debtAuditEvents             DebtAuditEvent[]      @relation("DebtAuditActor")
+  salesPaymentPoliciesCreated SalesPaymentPolicyVersion[]   @relation("SalesPolicyCreator")
+  productPaymentPoliciesCreated ProductPaymentPolicyVersion[] @relation("ProductPolicyCreator")
+  collectionLots              CollectionLot[]       @relation("BuyerCollectionLots")
 
   @@index([role, accountStatus])
   @@map("users")
@@ -192,6 +211,20 @@ model VendorProfile {
   checkoutQuoteVendorGroups CheckoutQuoteVendorGroup[]
   checkoutQuoteItems        CheckoutQuoteItem[]
   vendorOrders              VendorOrder[]
+  payables                  Payable[]
+  debtHolds                 DebtHold[]
+  settlements               Settlement[]
+  vendorBankAccounts        VendorBankAccount[]
+  vendorPayouts             VendorPayout[]
+  vendorRecoveries          VendorRecovery[]
+  debtAgreements            DebtAgreement[]
+  creditApplications        CreditApplication[]
+  creditAccounts            CreditAccount[]
+  receivables               Receivable[]
+  debtPayments              DebtPayment[]
+  salesPaymentPolicies      SalesPaymentPolicyVersion[]
+  productPaymentPolicies    ProductPaymentPolicyVersion[]
+  collectionLots            CollectionLot[]
 
   @@index([approvalStatus])
   @@map("vendor_profiles")
@@ -234,6 +267,7 @@ model Product {
   checkoutQuoteItems CheckoutQuoteItem[]
   orderItems OrderItem[]
   inventoryReservations InventoryReservation[]
+  paymentPolicyVersions ProductPaymentPolicyVersion[]
   @@index([vendorId, visibility])
   @@index([visibility, createdAt])
   @@map("products")
@@ -628,6 +662,7 @@ enum ParentOrderStatus {
   AWAITING_VENDOR_CONFIRMATION
   READY_FOR_PAYMENT
   PENDING_PAYMENT
+  FINANCIAL_AUTHORIZED
   PAID
   PROCESSING
   READY_TO_SHIP
@@ -643,6 +678,7 @@ enum VendorOrderStatus {
   AWAITING_CONFIRMATION
   CONFIRMED
   PENDING_PAYMENT
+  FINANCIAL_AUTHORIZED
   PAID
   PREPARING
   READY_TO_SHIP
@@ -655,12 +691,27 @@ enum VendorOrderStatus {
 enum PaymentStatus {
   NOT_REQUESTED
   PENDING
+  PARTIALLY_PAID
   SUCCEEDED
   FAILED
   EXPIRED
   REFUND_REQUIRED
   REFUND_PENDING
   REFUNDED
+}
+
+enum DebtPaymentMode {
+  FULL_PAYMENT
+  DEPOSIT_ON_RECEIPT
+  PARTIAL_CREDIT
+  FULL_CREDIT
+}
+
+enum OrderFinancialStatus {
+  PENDING_AUTHORIZATION
+  FINANCIAL_AUTHORIZED
+  FINANCIAL_EXCEPTION
+  CANCELLED
 }
 
 enum ReservationStatus {
@@ -684,9 +735,15 @@ model ParentOrder {
   checkoutType            CheckoutType
   status                  ParentOrderStatus
   paymentStatus           PaymentStatus           @default(NOT_REQUESTED)
+  paymentMode             DebtPaymentMode         @default(FULL_PAYMENT)
+  financialStatus         OrderFinancialStatus    @default(PENDING_AUTHORIZATION)
+  policyVersionId         String?                 @db.Uuid
   merchandiseSubtotalVnd  BigInt
   shippingFeeVnd          BigInt
   totalVnd                BigInt
+  requiredUpfrontGoodsVnd BigInt                  @default(0)
+  requiredUpfrontTotalVnd BigInt                  @default(0)
+  creditAmountVnd         BigInt                  @default(0)
   deliveryAddressSnapshot Json
   paymentExpiresAt        DateTime?               @db.Timestamptz(3)
   confirmationExpiresAt   DateTime?               @db.Timestamptz(3)
@@ -694,6 +751,7 @@ model ParentOrder {
   updatedAt               DateTime                @updatedAt @db.Timestamptz(3)
   buyer                   User                    @relation(fields: [buyerId], references: [id], onDelete: Restrict)
   checkoutQuote           CheckoutQuote           @relation(fields: [checkoutQuoteId], references: [id], onDelete: Restrict)
+  policyVersion           CreditPolicyVersion?    @relation(fields: [policyVersionId], references: [id], onDelete: Restrict)
   vendorOrders            VendorOrder[]
   statusHistory           OrderStatusHistory[]
   idempotencyRecords      OrderIdempotencyRecord[]
@@ -707,26 +765,47 @@ model ParentOrder {
 }
 
 model VendorOrder {
-  id                     String               @id @default(uuid()) @db.Uuid
-  orderNumber            String               @unique @db.VarChar(60)
-  parentOrderId          String               @db.Uuid
-  vendorId               String               @db.Uuid
-  status                 VendorOrderStatus
-  merchandiseSubtotalVnd BigInt
-  shippingFeeVnd         BigInt
-  totalVnd               BigInt
-  confirmedAt            DateTime?            @db.Timestamptz(3)
-  rejectionReason        String?              @db.Text
-  estimatedReadyAt       DateTime?            @db.Timestamptz(3)
-  vendorNote             String?              @db.Text
-  createdAt              DateTime             @default(now()) @db.Timestamptz(3)
-  updatedAt              DateTime             @updatedAt @db.Timestamptz(3)
-  parentOrder            ParentOrder          @relation(fields: [parentOrderId], references: [id], onDelete: Cascade)
-  vendor                 VendorProfile        @relation(fields: [vendorId], references: [id], onDelete: Restrict)
-  items                  OrderItem[]
-  statusHistory          OrderStatusHistory[]
-  paymentAllocations     PaymentAllocation[]
-  refundAllocations      PaymentRefundAllocation[]
+  id                      String               @id @default(uuid()) @db.Uuid
+  orderNumber             String               @unique @db.VarChar(60)
+  parentOrderId           String               @db.Uuid
+  vendorId                String               @db.Uuid
+  status                  VendorOrderStatus
+  financialStatus         OrderFinancialStatus @default(PENDING_AUTHORIZATION)
+  paymentMode             DebtPaymentMode      @default(FULL_PAYMENT)
+  merchandiseSubtotalVnd  BigInt
+  shippingFeeVnd          BigInt
+  totalVnd                BigInt
+  requiredUpfrontGoodsVnd BigInt               @default(0)
+  requiredUpfrontTotalVnd BigInt               @default(0)
+  creditAmountVnd         BigInt               @default(0)
+  paymentTermsSnapshot    Json?
+  confirmedAt             DateTime?            @db.Timestamptz(3)
+  shippedAt               DateTime?            @db.Timestamptz(3)
+  deliveredAt             DateTime?            @db.Timestamptz(3)
+  acceptedAt              DateTime?            @db.Timestamptz(3)
+  acceptedGoodsAmountVnd  BigInt?
+  acceptanceRef           String?              @db.VarChar(120)
+  rejectionReason         String?              @db.Text
+  estimatedReadyAt        DateTime?            @db.Timestamptz(3)
+  vendorNote              String?              @db.Text
+  version                 Int                  @default(0)
+  creditorVendorId        String?              @db.Uuid
+  creditAccountId         String?              @db.Uuid
+  policyVersionId         String?              @db.Uuid
+  storePolicyVersionId    String?              @db.Uuid
+  policyFingerprint       String?              @db.Char(64)
+  createdAt               DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime             @updatedAt @db.Timestamptz(3)
+  parentOrder             ParentOrder          @relation(fields: [parentOrderId], references: [id], onDelete: Cascade)
+  vendor                  VendorProfile        @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  items                   OrderItem[]
+  statusHistory           OrderStatusHistory[]
+  paymentAllocations      PaymentAllocation[]
+  refundAllocations       PaymentRefundAllocation[]
+  creditReservations      CreditReservation[]
+  receivables             Receivable[]
+  payables                Payable[]
+  collectionLots          CollectionLot[]
 
   @@index([parentOrderId])
   @@index([vendorId, status])
@@ -1041,4 +1120,872 @@ model PaymentAuditEvent {
   @@index([paymentId, occurredAt])
   @@index([action, occurredAt])
   @@map("payment_audit_events")
+}
+
+
+enum CreditApplicationStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum CreditAccountStatus {
+  PENDING_ACCEPTANCE
+  ACTIVE
+  SUSPENDED
+  EXPIRED
+}
+
+enum CreditDueAnchor {
+  ACCEPTED_AT
+}
+
+enum CreditReservationStatus {
+  RESERVED
+  COMMITTED
+  PARTIALLY_CONSUMED
+  CONSUMED
+  RELEASED
+  EXPIRED
+}
+
+enum DebtRecordStatus {
+  OPEN
+  CLOSED
+  VOIDED
+}
+
+enum PayableBasisType {
+  SUPPLY_PRICE
+  AGENCY_NET
+}
+
+enum DebtType {
+  AR
+  AP
+}
+
+enum DebtBucket {
+  PENDING
+  HELD
+  AVAILABLE
+  FINALIZED_UNPAID
+  PAID
+}
+
+enum DebtLedgerEntryType {
+  AR_RECOGNIZED
+  AR_PAYMENT_APPLIED
+  AR_PAYMENT_REVERSED
+  AR_ADJUSTMENT_INCREASE
+  AR_ADJUSTMENT_DECREASE
+  AR_VOIDED
+  AP_RECOGNIZED
+  AP_BUCKET_TRANSFER
+  AP_ADJUSTMENT_INCREASE
+  AP_ADJUSTMENT_DECREASE
+  AP_PAYOUT_APPLIED
+  AP_PAYOUT_REVERSED
+}
+
+enum DebtPaymentPurpose {
+  RECEIPT_BALANCE
+  DEBT_COLLECTION
+}
+
+enum DebtCollectionStrategy {
+  SELECTED
+  AUTO
+}
+
+enum DebtPaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  UNKNOWN
+  EXPIRED
+  REVERSED
+}
+
+enum DebtAllocationStatus {
+  PENDING
+  APPLIED
+  RELEASED
+  REVERSED
+}
+
+enum DebtHoldStatus {
+  ACTIVE
+  PARTIALLY_RELEASED
+  RELEASED
+  APPLIED_TO_ADJUSTMENT
+}
+
+enum DebtAdjustmentStatus {
+  PROPOSED
+  APPROVED
+  APPLIED
+  REJECTED
+}
+
+enum DebtResponsibility {
+  VENDOR
+  KAGGRI
+  CARRIER
+  BUYER
+  OTHER
+}
+
+enum DebtAdjustmentReasonCode {
+  DISPUTE_GOODS_REDUCTION
+  SHORT_DELIVERY
+  QUALITY_DEFECT
+  VENDOR_FAULT
+  CARRIER_FAULT
+  KAGGRI_POLICY
+  SHIPPING_VARIANCE
+  MANUAL_CORRECTION
+}
+
+enum SettlementStatus {
+  DRAFT
+  CALCULATED
+  UNDER_REVIEW
+  FINALIZED
+  PAID
+  RECONCILED
+}
+
+enum PayoutStatus {
+  CREATED
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  UNKNOWN
+  CANCELLED
+  REVERSED
+}
+
+enum ExtensionRequestStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+enum DebtAgreementType {
+  G3_A
+  G3_B
+  G3_C
+}
+
+enum DebtAgreementStatus {
+  DRAFT
+  PENDING_SIGNATURE
+  EFFECTIVE
+  CANCELLED
+}
+
+enum VendorRecoveryStatus {
+  OPEN
+  SETTLED
+  WRITTEN_OFF
+}
+
+model CreditBudget {
+  id              String   @id @default(uuid()) @db.Uuid
+  singletonKey    String   @unique @default("GLOBAL") @db.VarChar(30)
+  limitAmountVnd  BigInt
+  enabled         Boolean  @default(true)
+  version         Int      @default(0)
+  changedByUserId String?  @db.Uuid
+  reason          String?  @db.Text
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+  changedBy       User?    @relation("CreditBudgetChanger", fields: [changedByUserId], references: [id], onDelete: Restrict)
+
+  @@map("credit_budgets")
+}
+
+model CreditApplication {
+  id               String                  @id @default(uuid()) @db.Uuid
+  buyerId          String                  @db.Uuid
+  vendorId         String                  @db.Uuid
+  requestedLimitVnd BigInt
+  purpose          String                  @db.Text
+  verificationRef  String                  @db.VarChar(200)
+  status           CreditApplicationStatus @default(SUBMITTED)
+  reviewedByUserId String?                 @db.Uuid
+  reviewedAt       DateTime?               @db.Timestamptz(3)
+  reviewReason     String?                 @db.Text
+  approvedPolicyId String?                 @unique @db.Uuid
+  version          Int                     @default(0)
+  createdAt        DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime                @updatedAt @db.Timestamptz(3)
+  buyer            User                    @relation("BuyerCreditApplications", fields: [buyerId], references: [id], onDelete: Restrict)
+  vendor           VendorProfile           @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  reviewedBy       User?                   @relation("CreditApplicationReviewer", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+  approvedPolicy   CreditPolicyVersion?    @relation("ApplicationApprovedPolicy", fields: [approvedPolicyId], references: [id], onDelete: Restrict)
+
+  @@index([buyerId, vendorId, status])
+  @@index([vendorId, status, createdAt])
+  @@index([status, createdAt])
+  @@map("credit_applications")
+}
+
+model CreditAccount {
+  id                    String                @id @default(uuid()) @db.Uuid
+  buyerId               String                @db.Uuid
+  vendorId              String                @db.Uuid
+  status                CreditAccountStatus   @default(PENDING_ACCEPTANCE)
+  activePolicyVersionId String?               @unique @db.Uuid
+  creditLimitVnd        BigInt                @default(0)
+  suspendedReason       String?               @db.Text
+  version               Int                   @default(0)
+  createdAt             DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime              @updatedAt @db.Timestamptz(3)
+  buyer                 User                  @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+  vendor                VendorProfile         @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  activePolicyVersion   CreditPolicyVersion?  @relation("ActiveCreditPolicy", fields: [activePolicyVersionId], references: [id], onDelete: Restrict)
+  policyVersions        CreditPolicyVersion[] @relation("AccountPolicyVersions")
+  reservations          CreditReservation[]
+  receivables           Receivable[]
+
+  @@unique([buyerId, vendorId])
+  @@index([vendorId, status])
+  @@index([buyerId, status])
+  @@index([status])
+  @@map("credit_accounts")
+}
+
+model CreditPolicyVersion {
+  id                      String             @id @default(uuid()) @db.Uuid
+  accountId               String             @db.Uuid
+  versionNo               Int
+  creditLimitVnd          BigInt
+  minUpfrontBps           Int
+  depositOnReceiptAllowed Boolean            @default(false)
+  minReceiptDepositBps    Int                @default(0)
+  partialCreditAllowed    Boolean            @default(true)
+  fullCreditAllowed       Boolean            @default(false)
+  termDays                Int
+  dueAnchor               CreditDueAnchor    @default(ACCEPTED_AT)
+  effectiveFrom           DateTime           @db.Timestamptz(3)
+  effectiveTo             DateTime?          @db.Timestamptz(3)
+  acceptedAt              DateTime?          @db.Timestamptz(3)
+  acceptedByUserId        String?            @db.Uuid
+  evidenceRef             String?            @db.VarChar(255)
+  approvedByUserId        String             @db.Uuid
+  overdueBlock            Boolean            @default(true)
+  graceMinutes            Int                @default(0)
+  rejectionReason         String?            @db.Text
+  createdAt               DateTime           @default(now()) @db.Timestamptz(3)
+  account                 CreditAccount      @relation("AccountPolicyVersions", fields: [accountId], references: [id], onDelete: Restrict)
+  activeForAccount        CreditAccount?     @relation("ActiveCreditPolicy")
+  approvedFromApplication CreditApplication? @relation("ApplicationApprovedPolicy")
+  approvedBy              User               @relation("CreditPolicyApprover", fields: [approvedByUserId], references: [id], onDelete: Restrict)
+  acceptedBy              User?              @relation("CreditPolicyAcceptor", fields: [acceptedByUserId], references: [id], onDelete: Restrict)
+  reservations            CreditReservation[]
+  receivables             Receivable[]
+  parentOrders            ParentOrder[]
+
+  @@unique([accountId, versionNo])
+  @@index([accountId, effectiveFrom, effectiveTo])
+  @@map("credit_policy_versions")
+}
+
+model CreditReservation {
+  id                String                  @id @default(uuid()) @db.Uuid
+  accountId         String                  @db.Uuid
+  vendorOrderId     String                  @db.Uuid
+  policyVersionId   String                  @db.Uuid
+  checkoutAttemptId String                  @db.VarChar(128)
+  reservedAmountVnd BigInt
+  remainingAmountVnd BigInt
+  status            CreditReservationStatus @default(RESERVED)
+  expiresAt         DateTime                @db.Timestamptz(3)
+  committedAt       DateTime?               @db.Timestamptz(3)
+  consumedAt        DateTime?               @db.Timestamptz(3)
+  releasedAt        DateTime?               @db.Timestamptz(3)
+  sourceKey         String                  @unique @db.VarChar(200)
+  createdAt         DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime                @updatedAt @db.Timestamptz(3)
+  account           CreditAccount           @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  vendorOrder       VendorOrder             @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
+  policyVersion     CreditPolicyVersion     @relation(fields: [policyVersionId], references: [id], onDelete: Restrict)
+
+  @@index([accountId, status])
+  @@index([vendorOrderId, status])
+  @@index([status, expiresAt])
+  @@map("credit_reservations")
+}
+
+model Receivable {
+  id                String                @id @default(uuid()) @db.Uuid
+  buyerId           String                @db.Uuid
+  creditorVendorId  String                @db.Uuid
+  creditAccountId   String                @db.Uuid
+  vendorOrderId     String                @db.Uuid
+  acceptanceRef     String                @db.VarChar(120)
+  policyVersionId   String                @db.Uuid
+  paymentMode       DebtPaymentMode
+  originalAmountVnd BigInt
+  outstandingAmountVnd BigInt
+  disputedAmountVnd BigInt                @default(0)
+  recognizedAt      DateTime              @db.Timestamptz(3)
+  dueAt             DateTime              @db.Timestamptz(3)
+  originalDueAt     DateTime              @db.Timestamptz(3)
+  recordStatus      DebtRecordStatus      @default(OPEN)
+  version           Int                   @default(0)
+  createdAt         DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime              @updatedAt @db.Timestamptz(3)
+  buyer             User                  @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+  creditorVendor    VendorProfile         @relation(fields: [creditorVendorId], references: [id], onDelete: Restrict)
+  creditAccount     CreditAccount         @relation(fields: [creditAccountId], references: [id], onDelete: Restrict)
+  vendorOrder       VendorOrder           @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
+  policyVersion     CreditPolicyVersion   @relation(fields: [policyVersionId], references: [id], onDelete: Restrict)
+  allocations       DebtPaymentAllocation[]
+  ledgerEntries     DebtLedgerEntry[]
+  adjustments       DebtAdjustment[]
+  extensionRequests ExtensionRequest[]
+  dueDateHistory    DueDateHistory[]
+
+  @@unique([vendorOrderId, acceptanceRef])
+  @@index([buyerId, recordStatus, dueAt])
+  @@index([creditorVendorId, buyerId, recordStatus, dueAt])
+  @@map("receivables")
+}
+
+model Payable {
+  id                      String           @id @default(uuid()) @db.Uuid
+  vendorId                String           @db.Uuid
+  vendorOrderId           String           @db.Uuid
+  collectionLotId         String?          @unique @db.Uuid
+  acceptanceRef           String           @db.VarChar(120)
+  contractVersionId       String           @db.VarChar(120)
+  basisType               PayableBasisType @default(SUPPLY_PRICE)
+  basisAmountVnd          BigInt
+  commissionNetVnd        BigInt           @default(0)
+  originalAmountVnd       BigInt
+  outstandingAmountVnd    BigInt
+  pendingAmountVnd        BigInt           @default(0)
+  heldAmountVnd           BigInt           @default(0)
+  availableAmountVnd      BigInt           @default(0)
+  finalizedUnpaidAmountVnd BigInt          @default(0)
+  recognizedAt            DateTime         @db.Timestamptz(3)
+  eligibleAt              DateTime?        @db.Timestamptz(3)
+  dueAt                   DateTime         @db.Timestamptz(3)
+  version                 Int              @default(0)
+  createdAt               DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime         @updatedAt @db.Timestamptz(3)
+  vendor                  VendorProfile    @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  vendorOrder             VendorOrder      @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
+  collectionLot           CollectionLot?   @relation(fields: [collectionLotId], references: [id], onDelete: Restrict)
+  ledgerEntries           DebtLedgerEntry[]
+  holds                   DebtHold[]
+  adjustments             DebtAdjustment[]
+  settlementItems         SettlementItem[]
+  debtAgreements          DebtAgreement[]
+
+  @@index([vendorOrderId, acceptanceRef])
+  @@index([vendorId, dueAt])
+  @@map("payables")
+}
+
+model DebtPayment {
+  id                String                  @id @default(uuid()) @db.Uuid
+  buyerId           String                  @db.Uuid
+  vendorId          String?                 @db.Uuid
+  quoteVersion      String?                 @db.VarChar(120)
+  purpose           DebtPaymentPurpose
+  strategy          DebtCollectionStrategy
+  provider          PaymentProviderCode     @default(MOCK)
+  providerReference String?                 @db.VarChar(150)
+  idempotencyKey    String                  @db.VarChar(128)
+  requestHash       String                  @db.Char(64)
+  amountVnd         BigInt
+  appliedAmountVnd  BigInt                  @default(0)
+  unappliedAmountVnd BigInt                 @default(0)
+  currency          String                  @default("VND") @db.VarChar(3)
+  status            DebtPaymentStatus       @default(PENDING)
+  checkoutUrl       String?                 @db.VarChar(1000)
+  failureReason     String?                 @db.Text
+  expiresAt         DateTime?               @db.Timestamptz(3)
+  paidAt            DateTime?               @db.Timestamptz(3)
+  version           Int                     @default(0)
+  createdAt         DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime                @updatedAt @db.Timestamptz(3)
+  buyer             User                    @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+  vendor            VendorProfile?          @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  allocations       DebtPaymentAllocation[]
+  collectionLots    CollectionLot[]
+
+  @@unique([buyerId, idempotencyKey])
+  @@index([buyerId, createdAt])
+  @@index([vendorId, status])
+  @@index([status, expiresAt])
+  @@map("debt_payments")
+}
+
+model DebtPaymentAllocation {
+  id            String                 @id @default(uuid()) @db.Uuid
+  debtPaymentId String                 @db.Uuid
+  receivableId  String                 @db.Uuid
+  amountVnd     BigInt
+  status        DebtAllocationStatus   @default(PENDING)
+  reversalOfId  String?                @db.Uuid
+  createdAt     DateTime               @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime               @updatedAt @db.Timestamptz(3)
+  debtPayment   DebtPayment            @relation(fields: [debtPaymentId], references: [id], onDelete: Restrict)
+  receivable    Receivable             @relation(fields: [receivableId], references: [id], onDelete: Restrict)
+  reversalOf    DebtPaymentAllocation? @relation("DebtAllocationReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversals     DebtPaymentAllocation[] @relation("DebtAllocationReversal")
+
+  @@unique([debtPaymentId, receivableId])
+  @@index([receivableId, status])
+  @@map("debt_payment_allocations")
+}
+
+model DebtLedgerEntry {
+  id                String              @id @default(uuid()) @db.Uuid
+  debtType          DebtType
+  receivableId      String?             @db.Uuid
+  payableId         String?             @db.Uuid
+  entryType         DebtLedgerEntryType
+  signedAmountVnd   BigInt
+  fromBucket        DebtBucket?
+  toBucket          DebtBucket?
+  movementAmountVnd BigInt?
+  referenceType     String              @db.VarChar(60)
+  referenceId       String              @db.VarChar(120)
+  idempotencyKey    String              @unique @db.VarChar(200)
+  effectiveAt       DateTime            @db.Timestamptz(3)
+  createdAt         DateTime            @default(now()) @db.Timestamptz(3)
+  createdByUserId   String?             @db.Uuid
+  reversalOfId      String?             @db.Uuid
+  reason            String?             @db.Text
+  receivable        Receivable?         @relation(fields: [receivableId], references: [id], onDelete: Restrict)
+  payable           Payable?            @relation(fields: [payableId], references: [id], onDelete: Restrict)
+  createdBy         User?               @relation("DebtLedgerActor", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  reversalOf        DebtLedgerEntry?    @relation("LedgerReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversals         DebtLedgerEntry[]   @relation("LedgerReversal")
+
+  @@index([receivableId, effectiveAt, id])
+  @@index([payableId, effectiveAt, id])
+  @@index([referenceType, referenceId])
+  @@map("debt_ledger_entries")
+}
+
+model DebtHold {
+  id               String         @id @default(uuid()) @db.Uuid
+  payableId        String         @db.Uuid
+  vendorId         String         @db.Uuid
+  disputeId        String         @db.VarChar(120)
+  heldAmountVnd    BigInt
+  remainingAmountVnd BigInt
+  sourceBucket     DebtBucket
+  settlementItemId String?        @db.Uuid
+  status           DebtHoldStatus @default(ACTIVE)
+  reason           String         @db.Text
+  resolutionRef    String?        @db.VarChar(120)
+  idempotencyKey   String         @unique @db.VarChar(200)
+  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime       @updatedAt @db.Timestamptz(3)
+  payable          Payable        @relation(fields: [payableId], references: [id], onDelete: Restrict)
+  vendor           VendorProfile  @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  settlementItem   SettlementItem? @relation(fields: [settlementItemId], references: [id], onDelete: Restrict)
+
+  @@index([payableId, status])
+  @@index([vendorId, status])
+  @@map("debt_holds")
+}
+
+model DebtAdjustment {
+  id               String                   @id @default(uuid()) @db.Uuid
+  obligationType   DebtType
+  receivableId     String?                  @db.Uuid
+  payableId        String?                  @db.Uuid
+  decisionRef      String                   @db.VarChar(120)
+  reasonCode       DebtAdjustmentReasonCode
+  signedAmountVnd  BigInt
+  status           DebtAdjustmentStatus     @default(APPLIED)
+  responsibility   DebtResponsibility
+  reason           String                   @db.Text
+  approvedByUserId String?                  @db.Uuid
+  appliedAt        DateTime?                @db.Timestamptz(3)
+  idempotencyKey   String                   @unique @db.VarChar(200)
+  version          Int                      @default(0)
+  createdAt        DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime                 @updatedAt @db.Timestamptz(3)
+  receivable       Receivable?              @relation(fields: [receivableId], references: [id], onDelete: Restrict)
+  payable          Payable?                 @relation(fields: [payableId], references: [id], onDelete: Restrict)
+  approvedBy       User?                    @relation("DebtAdjustmentApprover", fields: [approvedByUserId], references: [id], onDelete: Restrict)
+  vendorRecovery   VendorRecovery?
+
+  @@index([receivableId])
+  @@index([payableId])
+  @@index([decisionRef])
+  @@map("debt_adjustments")
+}
+
+model VendorRecovery {
+  id                 String               @id @default(uuid()) @db.Uuid
+  vendorId           String               @db.Uuid
+  sourceAdjustmentId String               @unique @db.Uuid
+  originalAmountVnd  BigInt
+  outstandingAmountVnd BigInt
+  status             VendorRecoveryStatus @default(OPEN)
+  createdAt          DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime             @updatedAt @db.Timestamptz(3)
+  vendor             VendorProfile        @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  sourceAdjustment   DebtAdjustment       @relation(fields: [sourceAdjustmentId], references: [id], onDelete: Restrict)
+
+  @@index([vendorId, status])
+  @@map("vendor_recoveries")
+}
+
+model Settlement {
+  id                      String           @id @default(uuid()) @db.Uuid
+  vendorId                String           @db.Uuid
+  periodStart             DateTime         @db.Date
+  periodEnd               DateTime         @db.Date
+  status                  SettlementStatus @default(DRAFT)
+  currency                String           @default("VND") @db.VarChar(3)
+  netPayableVnd           BigInt           @default(0)
+  revision                Int              @default(1)
+  finalizedAt             DateTime?        @db.Timestamptz(3)
+  finalizedByUserId       String?          @db.Uuid
+  snapshotHash            String?          @db.Char(64)
+  vendorConfirmedRevision Int?
+  vendorDisputeReason     String?          @db.Text
+  parentSettlementId      String?          @db.Uuid
+  createdAt               DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime         @updatedAt @db.Timestamptz(3)
+  vendor                  VendorProfile    @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  finalizedBy             User?            @relation("SettlementFinalizer", fields: [finalizedByUserId], references: [id], onDelete: Restrict)
+  parentSettlement        Settlement?      @relation("SettlementRevisionLink", fields: [parentSettlementId], references: [id], onDelete: Restrict)
+  supplementaryPeriods    Settlement[]     @relation("SettlementRevisionLink")
+  items                   SettlementItem[]
+  payouts                 VendorPayout[]
+  debtAgreements          DebtAgreement[]
+
+  @@index([vendorId, periodStart, periodEnd])
+  @@index([status])
+  @@map("settlements")
+}
+
+model SettlementItem {
+  id                String             @id @default(uuid()) @db.Uuid
+  settlementId      String             @db.Uuid
+  payableId         String             @db.Uuid
+  sourceEntryId     String?            @db.Uuid
+  amountVnd         BigInt
+  reservedAmountVnd BigInt             @default(0)
+  snapshotData      Json?
+  createdAt         DateTime           @default(now()) @db.Timestamptz(3)
+  settlement        Settlement         @relation(fields: [settlementId], references: [id], onDelete: Cascade)
+  payable           Payable            @relation(fields: [payableId], references: [id], onDelete: Restrict)
+  payoutAllocations PayoutAllocation[]
+  holds             DebtHold[]
+
+  @@index([settlementId])
+  @@index([payableId])
+  @@map("settlement_items")
+}
+
+model VendorBankAccount {
+  id                  String         @id @default(uuid()) @db.Uuid
+  vendorId            String         @db.Uuid
+  bankName            String         @db.VarChar(120)
+  accountHolder       String         @db.VarChar(150)
+  maskedAccountNumber String         @db.VarChar(60)
+  accountLast4        String         @db.VarChar(4)
+  isDefault           Boolean        @default(true)
+  createdAt           DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime       @updatedAt @db.Timestamptz(3)
+  vendor              VendorProfile  @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  payouts             VendorPayout[]
+
+  @@index([vendorId, isDefault])
+  @@map("vendor_bank_accounts")
+}
+
+model VendorPayout {
+  id                   String             @id @default(uuid()) @db.Uuid
+  settlementId         String             @db.Uuid
+  vendorId             String             @db.Uuid
+  bankAccountSnapshotId String            @db.Uuid
+  amountVnd            BigInt
+  status               PayoutStatus       @default(CREATED)
+  externalReference    String?            @unique @db.VarChar(150)
+  idempotencyKey       String             @unique @db.VarChar(200)
+  initiatedByUserId    String             @db.Uuid
+  paidAt               DateTime?          @db.Timestamptz(3)
+  failureReason        String?            @db.Text
+  version              Int                @default(0)
+  createdAt            DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime           @updatedAt @db.Timestamptz(3)
+  settlement           Settlement         @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+  vendor               VendorProfile      @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  bankAccountSnapshot  VendorBankAccount  @relation(fields: [bankAccountSnapshotId], references: [id], onDelete: Restrict)
+  initiatedBy          User               @relation("PayoutInitiator", fields: [initiatedByUserId], references: [id], onDelete: Restrict)
+  allocations          PayoutAllocation[]
+
+  @@index([settlementId])
+  @@index([vendorId, status])
+  @@map("vendor_payouts")
+}
+
+model PayoutAllocation {
+  id               String         @id @default(uuid()) @db.Uuid
+  payoutId         String         @db.Uuid
+  settlementItemId String         @db.Uuid
+  amountVnd        BigInt
+  status           DebtAllocationStatus @default(PENDING)
+  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
+  payout           VendorPayout   @relation(fields: [payoutId], references: [id], onDelete: Restrict)
+  settlementItem   SettlementItem @relation(fields: [settlementItemId], references: [id], onDelete: Restrict)
+
+  @@unique([payoutId, settlementItemId])
+  @@index([settlementItemId])
+  @@map("payout_allocations")
+}
+
+model ExtensionRequest {
+  id                String                 @id @default(uuid()) @db.Uuid
+  receivableId      String                 @db.Uuid
+  requestedByUserId String                 @db.Uuid
+  requestedDueAt    DateTime               @db.Timestamptz(3)
+  reason            String                 @db.Text
+  status            ExtensionRequestStatus @default(SUBMITTED)
+  reviewedByUserId  String?                @db.Uuid
+  reviewedAt        DateTime?              @db.Timestamptz(3)
+  decisionReason    String?                @db.Text
+  version           Int                    @default(0)
+  createdAt         DateTime               @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime               @updatedAt @db.Timestamptz(3)
+  receivable        Receivable             @relation(fields: [receivableId], references: [id], onDelete: Restrict)
+  requestedBy       User                   @relation("ExtensionRequester", fields: [requestedByUserId], references: [id], onDelete: Restrict)
+  reviewedBy        User?                  @relation("ExtensionReviewer", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([receivableId, status])
+  @@map("extension_requests")
+}
+
+model DueDateHistory {
+  id               String     @id @default(uuid()) @db.Uuid
+  receivableId     String     @db.Uuid
+  oldDueAt         DateTime   @db.Timestamptz(3)
+  newDueAt         DateTime   @db.Timestamptz(3)
+  approvalRef      String     @unique @db.VarChar(120)
+  approvedByUserId String     @db.Uuid
+  createdAt        DateTime   @default(now()) @db.Timestamptz(3)
+  receivable       Receivable @relation(fields: [receivableId], references: [id], onDelete: Restrict)
+  approvedBy       User       @relation("DueDateApprover", fields: [approvedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([receivableId, createdAt])
+  @@map("due_date_history")
+}
+
+model DebtAgreement {
+  id           String              @id @default(uuid()) @db.Uuid
+  documentId   String              @unique @db.Uuid
+  vendorId     String              @db.Uuid
+  settlementId String?             @db.Uuid
+  payableId    String?             @db.Uuid
+  type         DebtAgreementType
+  status       DebtAgreementStatus @default(PENDING_SIGNATURE)
+  effectiveAt  DateTime?           @db.Timestamptz(3)
+  reason       String?             @db.Text
+  createdAt    DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime            @updatedAt @db.Timestamptz(3)
+  vendor       VendorProfile       @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  settlement   Settlement?         @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+  payable      Payable?            @relation(fields: [payableId], references: [id], onDelete: Restrict)
+
+  @@index([vendorId, status])
+  @@map("debt_agreements")
+}
+
+model DebtIdempotencyRecord {
+  id             String   @id @default(uuid()) @db.Uuid
+  scope          String   @db.VarChar(80)
+  idempotencyKey String   @db.VarChar(128)
+  requestHash    String   @db.Char(64)
+  resultRef      String   @db.VarChar(200)
+  status         String   @db.VarChar(40)
+  expiresAt      DateTime @db.Timestamptz(3)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([scope, idempotencyKey])
+  @@map("debt_idempotency_records")
+}
+
+model DebtInboxEvent {
+  eventId     String   @id @db.VarChar(120)
+  eventType   String   @db.VarChar(80)
+  businessKey String   @unique @db.VarChar(200)
+  status      String   @db.VarChar(40)
+  processedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@map("debt_inbox_events")
+}
+
+model DebtOutboxEvent {
+  id          String    @id @default(uuid()) @db.Uuid
+  eventType   String    @db.VarChar(80)
+  aggregateId String    @db.VarChar(120)
+  payload     Json
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  publishedAt DateTime? @db.Timestamptz(3)
+  attempts    Int       @default(0)
+  nextRetryAt DateTime? @db.Timestamptz(3)
+
+  @@index([publishedAt, nextRetryAt])
+  @@map("debt_outbox_events")
+}
+
+model DebtAuditEvent {
+  id          String         @id @default(uuid()) @db.Uuid
+  actorUserId String?        @db.Uuid
+  actorType   OrderActorType
+  action      String         @db.VarChar(80)
+  objectType  String         @db.VarChar(60)
+  objectId    String         @db.VarChar(120)
+  reason      String?        @db.Text
+  beforeData  Json?
+  afterData   Json?
+  requestId   String?        @db.VarChar(120)
+  occurredAt  DateTime       @default(now()) @db.Timestamptz(3)
+  actorUser   User?          @relation("DebtAuditActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([objectType, objectId, occurredAt])
+  @@index([action, occurredAt])
+  @@map("debt_audit_events")
+}
+
+
+enum PaymentPolicyInheritanceMode {
+  INHERIT
+  OVERRIDE
+}
+
+enum CollectionLotStatus {
+  PENDING_VERIFICATION
+  PENDING_ELIGIBILITY
+  AVAILABLE
+  HELD
+  ALLOCATED
+  PAID_OUT
+  REFUNDED
+  REVERSED
+}
+
+enum CollectionLedgerEntryType {
+  LOT_CREATED
+  ELIGIBILITY_RECOGNIZED
+  COMMISSION_RECOGNIZED
+  SP_CREATED
+  HOLD_APPLIED
+  HOLD_RELEASED
+  PAYOUT_APPLIED
+  REFUND_REDUCED
+  REVERSED
+}
+
+model SalesPaymentPolicyVersion {
+  id                   String    @id @default(uuid()) @db.Uuid
+  vendorId             String    @db.Uuid
+  versionNo            Int
+  receiptDepositMinBps Int
+  partialCreditEnabled Boolean   @default(false)
+  partialMinUpfrontBps Int?
+  partialMaxTermDays   Int?
+  fullCreditEnabled    Boolean   @default(false)
+  fullMaxTermDays      Int?
+  effectiveFrom        DateTime  @db.Timestamptz(3)
+  effectiveTo          DateTime? @db.Timestamptz(3)
+  createdByUserId      String    @db.Uuid
+  createdAt            DateTime  @default(now()) @db.Timestamptz(3)
+  vendor               VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  createdBy            User          @relation("SalesPolicyCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([vendorId, versionNo])
+  @@index([vendorId, effectiveFrom, effectiveTo])
+  @@map("sales_payment_policy_versions")
+}
+
+model ProductPaymentPolicyVersion {
+  id                   String                       @id @default(uuid()) @db.Uuid
+  productId            String                       @db.Uuid
+  vendorId             String                       @db.Uuid
+  versionNo            Int
+  inheritanceMode      PaymentPolicyInheritanceMode @default(INHERIT)
+  receiptDepositMinBps Int?
+  partialCreditEnabled Boolean?
+  partialMinUpfrontBps Int?
+  partialMaxTermDays   Int?
+  fullCreditEnabled    Boolean?
+  fullMaxTermDays      Int?
+  effectiveFrom        DateTime                     @db.Timestamptz(3)
+  effectiveTo          DateTime?                    @db.Timestamptz(3)
+  createdByUserId      String                       @db.Uuid
+  createdAt            DateTime                     @default(now()) @db.Timestamptz(3)
+  product              Product                      @relation(fields: [productId], references: [id], onDelete: Restrict)
+  vendor               VendorProfile                @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  createdBy            User                         @relation("ProductPolicyCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([productId, versionNo])
+  @@index([vendorId, productId, effectiveFrom])
+  @@map("product_payment_policy_versions")
+}
+
+model CollectionLot {
+  id                        String                @id @default(uuid()) @db.Uuid
+  paymentAllocationId       String?               @unique @db.Uuid
+  debtPaymentAllocationId   String?               @unique @db.Uuid
+  paymentId                 String?               @db.Uuid
+  debtPaymentId             String?               @db.Uuid
+  vendorId                  String                @db.Uuid
+  buyerId                   String                @db.Uuid
+  vendorOrderId             String                @db.Uuid
+  goodsReceivedVnd          BigInt
+  receivedAt                DateTime              @db.Timestamptz(3)
+  commissionRateBps         Int
+  commissionPolicyVersionId String                @db.VarChar(120)
+  eligibleGrossVnd          BigInt                @default(0)
+  commissionNetVnd          BigInt                @default(0)
+  vendorEntitlementVnd      BigInt                @default(0)
+  refundedGrossVnd          BigInt                @default(0)
+  status                    CollectionLotStatus   @default(PENDING_ELIGIBILITY)
+  verifiedSourceRef         String                @db.VarChar(200)
+  version                   Int                   @default(0)
+  createdAt                 DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt                 DateTime              @updatedAt @db.Timestamptz(3)
+  vendor                    VendorProfile         @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  buyer                     User                  @relation("BuyerCollectionLots", fields: [buyerId], references: [id], onDelete: Restrict)
+  vendorOrder               VendorOrder           @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
+  debtPayment               DebtPayment?          @relation(fields: [debtPaymentId], references: [id], onDelete: Restrict)
+  payable                   Payable?
+  ledgerEntries             CollectionLedgerEntry[]
+
+  @@index([vendorId, vendorOrderId, receivedAt])
+  @@index([vendorId, status])
+  @@map("collection_lots")
+}
+
+model CollectionLedgerEntry {
+  id             String                    @id @default(uuid()) @db.Uuid
+  lotId          String                    @db.Uuid
+  entryType      CollectionLedgerEntryType
+  amountVnd      BigInt
+  component      String                    @db.VarChar(30)
+  sourceRef      String                    @db.VarChar(200)
+  idempotencyKey String                    @unique @db.VarChar(200)
+  occurredAt     DateTime                  @db.Timestamptz(3)
+  createdAt      DateTime                  @default(now()) @db.Timestamptz(3)
+  lot            CollectionLot             @relation(fields: [lotId], references: [id], onDelete: Restrict)
+
+  @@index([lotId, occurredAt])
+  @@map("collection_ledger")
 }

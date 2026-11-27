@@ -1,5 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { CheckoutType, ParentOrderStatus, PaymentStatus, SaleUnit, VendorOrderStatus } from '../../../generated/prisma/enums.js';
+import {
+  CheckoutType,
+  DebtPaymentMode,
+  OrderFinancialStatus,
+  ParentOrderStatus,
+  PaymentStatus,
+  SaleUnit,
+  VendorOrderStatus,
+} from '../../../generated/prisma/enums.js';
 import { DeliveryAddressDto } from '../../cart/dto/checkout.dto.js';
 
 export class OrderItemResponseDto {
@@ -62,6 +70,36 @@ export class VendorOrderResponseDto {
   @ApiPropertyOptional({ description: 'Ghi chú của Vendor', nullable: true })
   vendorNote?: string | null;
 
+  @ApiPropertyOptional({ enum: DebtPaymentMode, description: 'Hình thức thanh toán' })
+  paymentMode?: DebtPaymentMode;
+
+  @ApiPropertyOptional({ enum: OrderFinancialStatus, description: 'Trạng thái xác nhận tài chính' })
+  financialStatus?: OrderFinancialStatus;
+
+  @ApiPropertyOptional({ description: 'Tiền hàng phải trả trước (VND)' })
+  requiredUpfrontGoodsVnd?: number;
+
+  @ApiPropertyOptional({ description: 'Tổng tiền phải trả ngay gồm cước (VND)' })
+  requiredUpfrontTotalVnd?: number;
+
+  @ApiPropertyOptional({ description: 'Phần tiền hàng mua chịu / trả khi nhận (VND)' })
+  creditAmountVnd?: number;
+
+  @ApiPropertyOptional({ description: 'Thời điểm giao vận chuyển', nullable: true })
+  shippedAt?: string | null;
+
+  @ApiPropertyOptional({ description: 'Thời điểm giao tới nơi', nullable: true })
+  deliveredAt?: string | null;
+
+  @ApiPropertyOptional({ description: 'Thời điểm nghiệm thu', nullable: true })
+  acceptedAt?: string | null;
+
+  @ApiPropertyOptional({ description: 'Giá trị tiền hàng nghiệm thu (VND)', nullable: true })
+  acceptedGoodsAmountVnd?: number | null;
+
+  @ApiPropertyOptional({ description: 'Mã tham chiếu nghiệm thu', nullable: true })
+  acceptanceRef?: string | null;
+
   @ApiProperty({ type: [OrderItemResponseDto], description: 'Danh sách sản phẩm thuộc đơn con' })
   items!: OrderItemResponseDto[];
 }
@@ -85,6 +123,15 @@ export class ParentOrderResponseDto {
   @ApiProperty({ enum: PaymentStatus, description: 'Trạng thái thanh toán của đơn' })
   paymentStatus!: PaymentStatus;
 
+  @ApiPropertyOptional({ enum: DebtPaymentMode, description: 'Hình thức thanh toán' })
+  paymentMode?: DebtPaymentMode;
+
+  @ApiPropertyOptional({ enum: OrderFinancialStatus, description: 'Trạng thái xác nhận tài chính' })
+  financialStatus?: OrderFinancialStatus;
+
+  @ApiPropertyOptional({ description: 'ID phiên bản chính sách tín dụng', nullable: true })
+  policyVersionId?: string | null;
+
   @ApiProperty({ description: 'Tổng tiền hàng trước ship (VND)' })
   merchandiseSubtotalVnd!: number;
 
@@ -93,6 +140,15 @@ export class ParentOrderResponseDto {
 
   @ApiProperty({ description: 'Tổng tiền thanh toán của đơn hàng (VND)' })
   totalVnd!: number;
+
+  @ApiPropertyOptional({ description: 'Tổng tiền hàng trả trước (VND)' })
+  requiredUpfrontGoodsVnd?: number;
+
+  @ApiPropertyOptional({ description: 'Tổng số tiền phải trả ngay gồm phí ship (VND)' })
+  requiredUpfrontTotalVnd?: number;
+
+  @ApiPropertyOptional({ description: 'Tổng phần tiền hàng mua chịu / trả khi nghiệm thu (VND)' })
+  creditAmountVnd?: number;
 
   @ApiProperty({ type: DeliveryAddressDto, description: 'Thông tin địa chỉ giao hàng snapshot' })
   deliveryAddress!: DeliveryAddressDto;

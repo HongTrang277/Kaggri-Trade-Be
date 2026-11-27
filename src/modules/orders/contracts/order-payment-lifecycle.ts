@@ -11,21 +11,58 @@ export interface OrderClosedEvent {
   actorUserId: string | null;
 }
 
+export interface DeliveryAcceptedEvent {
+  parentOrderId: string;
+  vendorOrderId: string;
+  acceptanceRef: string;
+  acceptedAt: Date;
+  acceptedGoodsAmountVnd: number;
+  actorType: OrderActorType;
+  actorUserId: string | null;
+}
+
+export interface DebtPayosSettledEvent {
+  debtPaymentId: string;
+  outcome: 'SUCCEEDED' | 'FAILED';
+  providerReference: string;
+  reason?: string;
+}
+
 export type OrderClosedHandler = (tx: PrismaTransactionClient, event: OrderClosedEvent) => Promise<void>;
+export type DeliveryAcceptedHandler = (tx: PrismaTransactionClient, event: DeliveryAcceptedEvent) => Promise<void>;
+export type DebtPayosSettledHandler = (event: DebtPayosSettledEvent) => Promise<void>;
 
 /**
- * Cho phép Module 6 phản ứng khi Module 5 đóng đơn, trong cùng transaction với việc đóng đơn,
- * mà Module 5 không phụ thuộc ngược vào Module 6.
+ * Cho phép Module 6 & Module Công nợ phản ứng đồng bộ trong transaction hoặc callback của Module 5/6
+ * mà không tạo phụ thuộc vòng tròn.
  */
 @Injectable()
 export class OrderPaymentLifecycleHooks {
   private readonly handlers: OrderClosedHandler[] = [];
+  private readonly deliveryAcceptedHandlers: DeliveryAcceptedHandler[] = [];
+  private readonly debtPayosHandlers: DebtPayosSettledHandler[] = [];
 
   onOrderClosed(handler: OrderClosedHandler): void {
     this.handlers.push(handler);
   }
 
+  onDeliveryAccepted(handler: DeliveryAcceptedHandler): void {
+    this.deliveryAcceptedHandlers.push(handler);
+  }
+
+  onDebtPayosSettled(handler: DebtPayosSettledHandler): void {
+    this.debtPayosHandlers.push(handler);
+  }
+
   async notifyOrderClosed(tx: PrismaTransactionClient, event: OrderClosedEvent): Promise<void> {
     for (const handler of this.handlers) await handler(tx, event);
+  }
+
+  async notifyDeliveryAccepted(tx: PrismaTransactionClient, event: DeliveryAcceptedEvent): Promise<void> {
+    for (const handler of this.deliveryAcceptedHandlers) await handler(tx, event);
+  }
+
+  async notifyDebtPayosSettled(event: DebtPayosSettledEvent): Promise<void> {
+    for (const handler of this.debtPayosHandlers) await handler(event);
   }
 }

@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsDateString, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsDateString, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 
 export class ConfirmPreorderDto {
   @ApiProperty({
@@ -40,4 +40,31 @@ export class CancelOrderDto {
   @IsString()
   @MaxLength(500)
   reason?: string;
+}
+
+export class AcceptDeliveryDto {
+  @ApiPropertyOptional({
+    description: 'Giá trị tiền hàng hợp lệ được nghiệm thu (VND). Mặc định bằng tiền hàng của đơn con nếu nghiệm thu đủ.',
+    minimum: 0,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  acceptedGoodsAmountVnd?: number;
+
+  @ApiPropertyOptional({
+    description: 'Mã tham chiếu biên bản nghiệm thu / POD',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  acceptanceRef?: string;
+
+  @ApiPropertyOptional({
+    description: 'Ghi chú nghiệm thu của người mua',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
 }

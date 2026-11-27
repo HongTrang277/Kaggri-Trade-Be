@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { PrismaModule } from '../../database/prisma.module.js';
 import { CartModule } from '../cart/cart.module.js';
+import { DebtCoreModule } from '../debt-core/debt-core.module.js';
 import { AdminOrdersController } from './controllers/admin-orders.controller.js';
 import { BuyerOrdersController } from './controllers/buyer-orders.controller.js';
 import { VendorOrdersController } from './controllers/vendor-orders.controller.js';
@@ -15,7 +16,7 @@ import { OrdersService } from './services/orders.service.js';
 import { VendorOrdersService } from './services/vendor-orders.service.js';
 
 @Module({
-  imports: [PrismaModule, ConfigModule, CartModule],
+  imports: [PrismaModule, ConfigModule, CartModule, DebtCoreModule],
   controllers: [BuyerOrdersController, VendorOrdersController, AdminOrdersController],
   providers: [
     OrdersService,

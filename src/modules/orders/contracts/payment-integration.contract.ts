@@ -1,16 +1,19 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable, Optional } from '@nestjs/common';
 import { AppException } from '../../../common/errors/app.exception.js';
 import { ErrorCode } from '../../../common/errors/error-code.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import {
   CheckoutType,
+  DebtPaymentMode,
   OrderActorType,
+  OrderFinancialStatus,
   ParentOrderStatus,
   PaymentStatus,
   ReservationStatus,
   VendorOrderStatus,
 } from '../../../generated/prisma/enums.js';
 import type { PrismaTransactionClient } from '../../cart/contracts/checkout-quote.contract.js';
+import { CreditReservationService } from '../../debt-core/credit-reservation.service.js';
 import { lockParentOrder } from '../services/order-lock.js';
 
 export interface PayableOrderInfo {
@@ -45,7 +48,10 @@ export type PaymentApplyResult =
 
 @Injectable()
 export class PaymentIntegrationContractService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly creditReservation?: CreditReservationService,
+  ) {}
 
   /** Khóa đơn tới hết transaction; mọi thay đổi thanh toán phải gọi trước khi đọc trạng thái. */
   lockOrder(tx: PrismaTransactionClient, orderId: string): Promise<void> {
@@ -64,6 +70,8 @@ export class PaymentIntegrationContractService {
         orderNumber: true,
         buyerId: true,
         totalVnd: true,
+        paymentMode: true,
+        requiredUpfrontTotalVnd: true,
         status: true,
         paymentStatus: true,
         paymentExpiresAt: true,
@@ -74,19 +82,25 @@ export class PaymentIntegrationContractService {
       throw new AppException(ErrorCode.ORDER_NOT_FOUND, 'Không tìm thấy đơn hàng cần thanh toán', HttpStatus.NOT_FOUND);
     }
 
+    const isCreditOrDeposit = order.paymentMode && order.paymentMode !== DebtPaymentMode.FULL_PAYMENT;
+    const payNowVnd = isCreditOrDeposit
+      ? Number(order.requiredUpfrontTotalVnd)
+      : Number(order.totalVnd);
+
     const now = new Date();
     const isPayable =
       (order.status === ParentOrderStatus.PENDING_PAYMENT ||
         order.status === ParentOrderStatus.READY_FOR_PAYMENT) &&
       (!order.paymentExpiresAt || now <= order.paymentExpiresAt) &&
       order.paymentStatus !== PaymentStatus.SUCCEEDED &&
-      order.paymentStatus !== PaymentStatus.REFUND_REQUIRED;
+      order.paymentStatus !== PaymentStatus.REFUND_REQUIRED &&
+      payNowVnd > 0;
 
     return {
       id: order.id,
       orderNumber: order.orderNumber,
       buyerId: order.buyerId,
-      totalVnd: Number(order.totalVnd),
+      totalVnd: payNowVnd,
       status: order.status,
       paymentStatus: order.paymentStatus,
       paymentExpiresAt: order.paymentExpiresAt,
@@ -112,7 +126,9 @@ export class PaymentIntegrationContractService {
         orderNumber: true,
         status: true,
         paymentStatus: true,
+        paymentMode: true,
         totalVnd: true,
+        requiredUpfrontTotalVnd: true,
         paymentExpiresAt: true,
         checkoutType: true,
       },
@@ -130,8 +146,18 @@ export class PaymentIntegrationContractService {
       paymentStatus: order.paymentStatus,
     };
 
+    const isCreditOrDeposit = Boolean(
+      order.paymentMode && order.paymentMode !== DebtPaymentMode.FULL_PAYMENT,
+    );
+    const expectedPayNowVnd = isCreditOrDeposit
+      ? Number(order.requiredUpfrontTotalVnd)
+      : Number(order.totalVnd);
+
     // Xử lý idempotent: Nếu đơn đã được ghi nhận thanh toán thành công trước đó
-    if (order.paymentStatus === PaymentStatus.SUCCEEDED) {
+    if (
+      order.paymentStatus === PaymentStatus.SUCCEEDED ||
+      (isCreditOrDeposit && order.status === ParentOrderStatus.FINANCIAL_AUTHORIZED)
+    ) {
       return { outcome: 'ALREADY_PAID', order: { ...current, success: true } };
     }
 
@@ -146,8 +172,8 @@ export class PaymentIntegrationContractService {
       return { outcome: 'NOT_PAYABLE', reason: 'ORDER_NOT_PAYABLE', order: current };
     }
 
-    if (amountVnd !== Number(order.totalVnd)) {
-      return { outcome: 'AMOUNT_MISMATCH', expectedAmountVnd: Number(order.totalVnd), order: current };
+    if (amountVnd !== expectedPayNowVnd) {
+      return { outcome: 'AMOUNT_MISMATCH', expectedAmountVnd: expectedPayNowVnd, order: current };
     }
 
     // Đơn IN_STOCK phải còn giữ đủ tồn kho; PREORDER phân bổ hàng thực sau khi thanh toán.
@@ -163,26 +189,46 @@ export class PaymentIntegrationContractService {
       }
     }
 
+    const nextParentStatus = isCreditOrDeposit
+      ? ParentOrderStatus.FINANCIAL_AUTHORIZED
+      : ParentOrderStatus.PAID;
+    const nextVendorStatus = isCreditOrDeposit
+      ? VendorOrderStatus.FINANCIAL_AUTHORIZED
+      : VendorOrderStatus.PAID;
+    const nextPaymentStatus = isCreditOrDeposit
+      ? PaymentStatus.PARTIALLY_PAID
+      : PaymentStatus.SUCCEEDED;
+
     await tx.parentOrder.update({
       where: { id: order.id },
       data: {
-        status: ParentOrderStatus.PAID,
-        paymentStatus: PaymentStatus.SUCCEEDED,
+        status: nextParentStatus,
+        paymentStatus: nextPaymentStatus,
+        financialStatus: OrderFinancialStatus.FINANCIAL_AUTHORIZED,
       },
     });
 
     await tx.vendorOrder.updateMany({
       where: { parentOrderId: order.id },
-      data: { status: VendorOrderStatus.PAID },
+      data: {
+        status: nextVendorStatus,
+        financialStatus: OrderFinancialStatus.FINANCIAL_AUTHORIZED,
+      },
     });
+
+    if (isCreditOrDeposit) {
+      await this.creditReservation?.commitReservationsForOrder(tx, order.id);
+    }
 
     await tx.orderStatusHistory.create({
       data: {
         parentOrderId: order.id,
         actorType: OrderActorType.SYSTEM,
         previousStatus: order.status,
-        newStatus: ParentOrderStatus.PAID,
-        reason: `Xác nhận thanh toán thành công từ Module 6 (Mã GD: ${paymentReference})`,
+        newStatus: nextParentStatus,
+        reason: isCreditOrDeposit
+          ? `Xác nhận thanh toán phần trả trước thành công từ Module 6 (Mã GD: ${paymentReference})`
+          : `Xác nhận thanh toán thành công từ Module 6 (Mã GD: ${paymentReference})`,
       },
     });
 
@@ -192,8 +238,8 @@ export class PaymentIntegrationContractService {
         success: true,
         orderId: order.id,
         orderNumber: order.orderNumber,
-        status: ParentOrderStatus.PAID,
-        paymentStatus: PaymentStatus.SUCCEEDED,
+        status: nextParentStatus,
+        paymentStatus: nextPaymentStatus,
       },
     };
   }

@@ -1,6 +1,13 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { PrismaService } from '../../../database/prisma.service.js';
-import { OrderActorType, ParentOrderStatus, PaymentStatus, VendorOrderStatus } from '../../../generated/prisma/enums.js';
+import {
+  CreditReservationStatus,
+  OrderActorType,
+  ParentOrderStatus,
+  PaymentStatus,
+  VendorOrderStatus,
+} from '../../../generated/prisma/enums.js';
+import { CreditReservationService } from '../../debt-core/credit-reservation.service.js';
 import { OrderPaymentLifecycleHooks } from '../contracts/order-payment-lifecycle.js';
 import { InventoryReservationService } from './inventory-reservation.service.js';
 import { lockParentOrder } from './order-lock.js';
@@ -15,6 +22,7 @@ export class OrderExpiryService {
     private readonly prisma: PrismaService,
     private readonly reservationService: InventoryReservationService,
     @Optional() private readonly paymentHooks?: OrderPaymentLifecycleHooks,
+    @Optional() private readonly creditReservation?: CreditReservationService,
   ) {}
 
   /**
@@ -79,6 +87,11 @@ export class OrderExpiryService {
       });
 
       await this.reservationService.releaseReservationsForOrder(tx, orderId);
+      await this.creditReservation?.releaseReservationsForOrder(
+        tx,
+        orderId,
+        CreditReservationStatus.EXPIRED,
+      );
 
       await tx.orderStatusHistory.create({
         data: {

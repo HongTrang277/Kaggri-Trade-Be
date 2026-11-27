@@ -88,4 +88,18 @@ export class VendorOrdersController {
   readyToShip(@CurrentUser() user: AuthenticatedUser, @Param('vendorOrderId') id: string) {
     return this.vendorOrdersService.readyToShip(user.id, id);
   }
+
+  @Post(':vendorOrderId/ship')
+  @ApiOperation({ summary: 'Đánh dấu đơn hàng đang giao vận chuyển (SHIPPED)' })
+  @ApiDataResponse(VendorOrderResponseDto, 200, 'Đã chuyển trạng thái sang SHIPPED')
+  shipOrder(@CurrentUser() user: AuthenticatedUser, @Param('vendorOrderId') id: string) {
+    return this.vendorOrdersService.shipOrder(user.id, id);
+  }
+
+  @Post(':vendorOrderId/deliver')
+  @ApiOperation({ summary: 'Đánh dấu đơn hàng đã giao tới điểm nhận của Người mua (DELIVERED)' })
+  @ApiDataResponse(VendorOrderResponseDto, 200, 'Đã chuyển trạng thái sang DELIVERED')
+  markDelivered(@CurrentUser() user: AuthenticatedUser, @Param('vendorOrderId') id: string) {
+    return this.vendorOrdersService.markDelivered(user.id, id);
+  }
 }

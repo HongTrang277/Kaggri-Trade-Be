@@ -52,7 +52,18 @@ async function seed(): Promise<void> {
     for (const [index, [name, slug]] of categories.entries()) {
       await prisma.category.upsert({ where: { slug }, update: { name, displayOrder: index + 1 }, create: { name, slug, displayOrder: index + 1 } });
     }
-    console.info('Seeded 6 product categories idempotently.');
+    const defaultBudget = BigInt(process.env.DEFAULT_PLATFORM_CREDIT_BUDGET_VND ?? '100000000');
+    await prisma.creditBudget.upsert({
+      where: { singletonKey: 'GLOBAL' },
+      update: {},
+      create: {
+        singletonKey: 'GLOBAL',
+        limitAmountVnd: defaultBudget,
+        enabled: true,
+        reason: 'Initial demo platform credit budget',
+      },
+    });
+    console.info('Seeded 6 product categories and default CreditBudget idempotently.');
   } finally {
     await prisma.$disconnect();
   }

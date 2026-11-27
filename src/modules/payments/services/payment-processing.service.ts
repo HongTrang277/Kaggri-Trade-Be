@@ -189,11 +189,29 @@ export class PaymentProcessingService implements OnModuleInit {
       return this.flagForReconciliation(tx, result, attempt, payment, actor, PaymentReconciliationReason.SUCCESS_AFTER_FAILURE);
     }
 
+    const parentOrder = await tx.parentOrder.findUnique({
+      where: { id: payment.parentOrderId },
+      select: { paymentMode: true },
+    });
+    const isCreditOrDeposit = Boolean(
+      parentOrder?.paymentMode && parentOrder.paymentMode !== 'FULL_PAYMENT',
+    );
     const vendorOrders = await tx.vendorOrder.findMany({
       where: { parentOrderId: payment.parentOrderId },
-      select: { id: true, merchandiseSubtotalVnd: true, shippingFeeVnd: true, totalVnd: true },
+      select: {
+        id: true,
+        merchandiseSubtotalVnd: true,
+        shippingFeeVnd: true,
+        totalVnd: true,
+        requiredUpfrontGoodsVnd: true,
+        requiredUpfrontTotalVnd: true,
+      },
     });
-    const allocatedTotal = vendorOrders.reduce((sum, vendorOrder) => sum + vendorOrder.totalVnd, 0n);
+    const allocatedTotal = vendorOrders.reduce(
+      (sum, vendorOrder) =>
+        sum + (isCreditOrDeposit ? vendorOrder.requiredUpfrontTotalVnd : vendorOrder.totalVnd),
+      0n,
+    );
     if (allocatedTotal !== payment.amountVnd) {
       return this.recordUnfulfillableCapture(tx, result, attempt, payment, actor, PaymentReconciliationReason.ALLOCATION_MISMATCH);
     }
@@ -217,9 +235,13 @@ export class PaymentProcessingService implements OnModuleInit {
       data: vendorOrders.map((vendorOrder) => ({
         paymentId: payment.id,
         vendorOrderId: vendorOrder.id,
-        merchandiseAmountVnd: vendorOrder.merchandiseSubtotalVnd,
+        merchandiseAmountVnd: isCreditOrDeposit
+          ? vendorOrder.requiredUpfrontGoodsVnd
+          : vendorOrder.merchandiseSubtotalVnd,
         shippingAmountVnd: vendorOrder.shippingFeeVnd,
-        totalAllocatedVnd: vendorOrder.totalVnd,
+        totalAllocatedVnd: isCreditOrDeposit
+          ? vendorOrder.requiredUpfrontTotalVnd
+          : vendorOrder.totalVnd,
       })),
     });
     await recordPaymentAudit(tx, {

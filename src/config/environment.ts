@@ -68,5 +68,18 @@ export function validateEnvironment(environment: Environment): Environment {
     PAYMENT_PROVIDER: paymentProvider,
     ENABLE_MOCK_PAYMENT_ENDPOINTS: environment.ENABLE_MOCK_PAYMENT_ENDPOINTS === 'true' ? 'true' : 'false',
     PAYMENT_ATTEMPT_TTL_MINUTES: String(positiveInteger(environment, 'PAYMENT_ATTEMPT_TTL_MINUTES', 15)),
+    DEFAULT_PLATFORM_CREDIT_BUDGET_VND: String(positiveInteger(environment, 'DEFAULT_PLATFORM_CREDIT_BUDGET_VND', 100000000)),
+    DEFAULT_VENDOR_COMMISSION_BPS: String(
+      Number.isSafeInteger(Number(environment.DEFAULT_VENDOR_COMMISSION_BPS ?? 500)) && Number(environment.DEFAULT_VENDOR_COMMISSION_BPS ?? 500) >= 0
+        ? Number(environment.DEFAULT_VENDOR_COMMISSION_BPS ?? 500)
+        : 500,
+    ),
+    DEFAULT_VENDOR_PAYABLE_TERM_DAYS: String(positiveInteger(environment, 'DEFAULT_VENDOR_PAYABLE_TERM_DAYS', 7)),
+    DEBT_SWEEP_INTERVAL_SECONDS: String(
+      Number.isSafeInteger(Number(environment.DEBT_SWEEP_INTERVAL_SECONDS ?? (environment.NODE_ENV === 'test' ? 0 : 60))) &&
+      Number(environment.DEBT_SWEEP_INTERVAL_SECONDS ?? (environment.NODE_ENV === 'test' ? 0 : 60)) >= 0
+        ? Number(environment.DEBT_SWEEP_INTERVAL_SECONDS ?? (environment.NODE_ENV === 'test' ? 0 : 60))
+        : 60,
+    ),
   };
 }

@@ -22,6 +22,8 @@ import { OrdersModule } from './modules/orders/orders.module.js';
 import { MockPaymentsDevModule } from './modules/payments/mock-payments-dev.module.js';
 import { isMockPaymentEnabled } from './modules/payments/mock-payment.config.js';
 import { PaymentsModule } from './modules/payments/payments.module.js';
+import { DebtCoreModule } from './modules/debt-core/debt-core.module.js';
+import { DebtModule } from './modules/debt/debt.module.js';
 
 @Module({
   imports: [
@@ -38,6 +40,8 @@ import { PaymentsModule } from './modules/payments/payments.module.js';
     CartModule,
     OrdersModule,
     PaymentsModule,
+    DebtCoreModule,
+    DebtModule,
     // Simulation routes are not registered at all unless explicitly allowed.
     ConditionalModule.registerWhen(MockPaymentsDevModule, (env) => isMockPaymentEnabled(env)),
   ],

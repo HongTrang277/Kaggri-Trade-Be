@@ -123,4 +123,37 @@ export class InventoryReservationService {
   ) {
     return this.reserveStock(tx, orderItemId, productId, quantity);
   }
+
+  /**
+   * Tiêu thụ các khoản giữ tồn kho khi Buyer nghiệm thu hàng (ACTIVE -> CONSUMED),
+   * trừ onHandQuantity và reservedQuantity tương ứng.
+   */
+  async consumeReservationsForVendorOrder(tx: PrismaTransactionClient, vendorOrderId: string): Promise<number> {
+    const reservations = await tx.inventoryReservation.findMany({
+      where: {
+        orderItem: { vendorOrderId },
+        status: ReservationStatus.ACTIVE,
+      },
+    });
+
+    const now = new Date();
+    let count = 0;
+    for (const r of reservations) {
+      const qtyNumber = Number(r.quantity);
+      await tx.inventoryReservation.update({
+        where: { id: r.id },
+        data: { status: ReservationStatus.CONSUMED, consumedAt: now },
+      });
+      await tx.$executeRaw`
+        UPDATE "product_inventories"
+        SET "onHandQuantity" = GREATEST(0, "onHandQuantity" - ${qtyNumber}::numeric),
+            "reservedQuantity" = GREATEST(0, "reservedQuantity" - ${qtyNumber}::numeric),
+            "version" = "version" + 1,
+            "updatedAt" = CURRENT_TIMESTAMP
+        WHERE "productId" = ${r.productId}::uuid
+      `;
+      count++;
+    }
+    return count;
+  }
 }

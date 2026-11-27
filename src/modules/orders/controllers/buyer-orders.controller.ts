@@ -12,9 +12,11 @@ import {
   OrderStatusHistoryResponseDto,
   ParentOrderResponseDto,
 } from '../dto/order-response.dto.js';
-import { CancelOrderDto } from '../dto/vendor-order-actions.dto.js';
+import { AcceptDeliveryDto, CancelOrderDto } from '../dto/vendor-order-actions.dto.js';
+import { VendorOrderResponseDto } from '../dto/order-response.dto.js';
 import { OrdersApiErrors } from '../orders.decorator.js';
 import { OrdersService } from '../services/orders.service.js';
+import { VendorOrdersService } from '../services/vendor-orders.service.js';
 
 @ApiTags('Đơn hàng của Người mua')
 @ApiBearerAuth()
@@ -22,7 +24,10 @@ import { OrdersService } from '../services/orders.service.js';
 @Controller('orders')
 @OrdersApiErrors()
 export class BuyerOrdersController {
-  constructor(private readonly ordersService: OrdersService) {}
+  constructor(
+    private readonly ordersService: OrdersService,
+    private readonly vendorOrdersService: VendorOrdersService,
+  ) {}
 
   @Post()
   @ApiOperation({
@@ -75,5 +80,18 @@ export class BuyerOrdersController {
   @ApiDataResponse(OrderStatusHistoryResponseDto, 200, 'Lịch sử trạng thái đơn hàng')
   getOrderHistory(@CurrentUser() user: AuthenticatedUser, @Param('orderId') orderId: string) {
     return this.ordersService.getBuyerOrderHistory(user.id, orderId);
+  }
+
+  @Post('vendor-orders/:vendorOrderId/accept')
+  @ApiOperation({
+    summary: 'Người mua xác nhận nghiệm thu hàng cho đơn hàng con (ghi nhận AR/AP công nợ)',
+  })
+  @ApiDataResponse(VendorOrderResponseDto, 200, 'Đã nghiệm thu đơn hàng con thành công')
+  acceptDelivery(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('vendorOrderId') vendorOrderId: string,
+    @Body() dto: AcceptDeliveryDto,
+  ) {
+    return this.vendorOrdersService.acceptDelivery(user.id, vendorOrderId, dto);
   }
 }

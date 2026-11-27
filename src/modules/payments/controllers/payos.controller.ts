@@ -58,4 +58,41 @@ export class PayosController {
   async handleWebhook(@Body() body: any) {
     return this.payosService.handleWebhook(body);
   }
+
+  @ApiBearerAuth()
+  @Roles(UserRole.BUYER)
+  @Post('debt-payments/:debtPaymentId/checkout')
+  @ApiOperation({ summary: 'Tạo link thanh toán PayOS VietQR cho giao dịch thu nợ' })
+  async createDebtCheckout(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('debtPaymentId', ParseUUIDPipe) debtPaymentId: string,
+  ) {
+    return this.payosService.createDebtPaymentLink(debtPaymentId, user.id);
+  }
+
+  @Public()
+  @Get('debt-return')
+  @ApiOperation({ summary: 'Điểm chuyển hướng từ PayOS sau khi thanh toán công nợ' })
+  async handleDebtReturn(
+    @Query('debtPaymentId') debtPaymentId: string,
+    @Query('orderCode') orderCodeStr: string,
+    @Res() res: Response,
+  ) {
+    const orderCode = Number(orderCodeStr) || 0;
+    const result = await this.payosService.handleDebtReturn(debtPaymentId, orderCode);
+    return res.redirect(result.redirectUrl);
+  }
+
+  @Public()
+  @Get('debt-cancel')
+  @ApiOperation({ summary: 'Điểm chuyển hướng từ PayOS khi hủy thanh toán công nợ' })
+  async handleDebtCancel(
+    @Query('debtPaymentId') debtPaymentId: string,
+    @Query('orderCode') orderCodeStr: string,
+    @Res() res: Response,
+  ) {
+    const orderCode = Number(orderCodeStr) || 0;
+    const result = await this.payosService.handleDebtCancel(debtPaymentId, orderCode);
+    return res.redirect(result.redirectUrl);
+  }
 }

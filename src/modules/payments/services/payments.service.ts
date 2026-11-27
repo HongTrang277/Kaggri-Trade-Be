@@ -58,7 +58,11 @@ export class PaymentsService {
       await this.orderContract.lockOrder(tx, orderId);
       const order = await tx.parentOrder.findUnique({
         where: { id: orderId },
-        include: { vendorOrders: { select: { totalVnd: true } } },
+        include: {
+          vendorOrders: {
+            select: { totalVnd: true, requiredUpfrontTotalVnd: true },
+          },
+        },
       });
       if (!order) {
         throw new AppException(ErrorCode.ORDER_NOT_FOUND, 'Không tìm thấy đơn hàng', HttpStatus.NOT_FOUND);
@@ -77,13 +81,28 @@ export class PaymentsService {
 
       const now = new Date();
       this.assertOrderPayable(order, now);
-      const allocatedTotal = order.vendorOrders.reduce((sum, vendorOrder) => sum + vendorOrder.totalVnd, 0n);
-      if (allocatedTotal !== order.totalVnd) {
+      const isCreditOrDeposit = Boolean(
+        order.paymentMode && order.paymentMode !== 'FULL_PAYMENT',
+      );
+      const payNowVnd = isCreditOrDeposit ? order.requiredUpfrontTotalVnd : order.totalVnd;
+      if (payNowVnd <= 0n) {
+        throw new AppException(
+          ErrorCode.PAYMENT_NOT_ALLOWED,
+          'Đơn hàng không có khoản tiền trả trước cần thanh toán ngay',
+          HttpStatus.CONFLICT,
+        );
+      }
+      const allocatedTotal = order.vendorOrders.reduce(
+        (sum, vendorOrder) =>
+          sum + (isCreditOrDeposit ? vendorOrder.requiredUpfrontTotalVnd : vendorOrder.totalVnd),
+        0n,
+      );
+      if (allocatedTotal !== payNowVnd) {
         throw new AppException(ErrorCode.PAYMENT_NOT_ALLOWED, 'Tổng tiền đơn hàng không khớp với các đơn con, cần kiểm tra lại', HttpStatus.CONFLICT);
       }
 
       payment ??= await tx.payment.create({
-        data: { parentOrderId: orderId, buyerId, amountVnd: order.totalVnd, status: PaymentSummaryStatus.UNPAID },
+        data: { parentOrderId: orderId, buyerId, amountVnd: payNowVnd, status: PaymentSummaryStatus.UNPAID },
       });
 
       const active = await tx.paymentAttempt.findFirst({
@@ -102,7 +121,7 @@ export class PaymentsService {
       const attemptDeadline = new Date(now.getTime() + this.attemptTtlMinutes * 60_000);
       const expiresAt = order.paymentExpiresAt && order.paymentExpiresAt < attemptDeadline ? order.paymentExpiresAt : attemptDeadline;
       const attemptId = randomUUID();
-      const { providerReference } = await this.provider.createPayment({ attemptId, amountVnd: Number(order.totalVnd), expiresAt });
+      const { providerReference } = await this.provider.createPayment({ attemptId, amountVnd: Number(payNowVnd), expiresAt });
       const attempt = await tx.paymentAttempt.create({
         data: {
           id: attemptId,
@@ -111,7 +130,7 @@ export class PaymentsService {
           providerReference,
           idempotencyKey: key,
           status: PaymentAttemptStatus.PENDING,
-          amountVnd: order.totalVnd,
+          amountVnd: payNowVnd,
           expiresAt,
         },
       });
@@ -123,7 +142,7 @@ export class PaymentsService {
         actor: resolvedActor,
         previousStatus: payment.status,
         nextStatus: PaymentSummaryStatus.PENDING,
-        metadata: { amountVnd: Number(order.totalVnd), provider: this.provider.code },
+        metadata: { amountVnd: Number(payNowVnd), provider: this.provider.code },
       });
       return this.mapInitiation(payment.id, orderId, payment.currency, attempt);
     }, PAYMENT_TRANSACTION_OPTIONS);
@@ -132,7 +151,16 @@ export class PaymentsService {
   async getOrderPayment(buyerId: string, orderId: string) {
     const order = await this.prisma.parentOrder.findUnique({
       where: { id: orderId },
-      select: { id: true, orderNumber: true, buyerId: true, totalVnd: true, paymentExpiresAt: true, status: true },
+      select: {
+        id: true,
+        orderNumber: true,
+        buyerId: true,
+        totalVnd: true,
+        paymentMode: true,
+        requiredUpfrontTotalVnd: true,
+        paymentExpiresAt: true,
+        status: true,
+      },
     });
     if (!order) throw new AppException(ErrorCode.ORDER_NOT_FOUND, 'Không tìm thấy đơn hàng', HttpStatus.NOT_FOUND);
     if (order.buyerId !== buyerId) {
@@ -150,13 +178,15 @@ export class PaymentsService {
     const reference = payment?.successfulAttempt ?? payment?.attempts[0] ?? null;
     const awaitingPayment = order.status === ParentOrderStatus.PENDING_PAYMENT || order.status === ParentOrderStatus.READY_FOR_PAYMENT;
     const remainingMs = awaitingPayment && order.paymentExpiresAt ? order.paymentExpiresAt.getTime() - Date.now() : 0;
+    const isCreditOrDeposit = Boolean(order.paymentMode && order.paymentMode !== 'FULL_PAYMENT');
+    const fallbackAmountVnd = isCreditOrDeposit ? order.requiredUpfrontTotalVnd : order.totalVnd;
 
     return {
       orderId: order.id,
       orderNumber: order.orderNumber,
       paymentId: payment?.id ?? null,
       status: payment?.status ?? PaymentSummaryStatus.UNPAID,
-      amountVnd: Number(payment?.amountVnd ?? order.totalVnd),
+      amountVnd: Number(payment?.amountVnd ?? fallbackAmountVnd),
       currency: payment?.currency ?? 'VND',
       provider: reference?.provider ?? null,
       paymentReference: reference?.providerReference ?? null,
