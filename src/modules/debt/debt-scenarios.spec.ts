@@ -43,6 +43,8 @@ import {
 import { CreditReservationService } from '../debt-core/credit-reservation.service.js';
 import { CreditService } from '../debt-core/credit.service.js';
 import { allocateProportionalVnd } from '../debt-core/debt-allocation.util.js';
+import { SalesPaymentPolicyService } from '../debt-core/sales-payment-policy.service.js';
+import type { CreateOrderDto } from '../orders/dto/create-order.dto.js';
 import { DebtCheckoutService } from '../debt-core/debt-checkout.service.js';
 import { OrderPaymentLifecycleHooks } from '../orders/contracts/order-payment-lifecycle.js';
 import { PaymentIntegrationContractService } from '../orders/contracts/payment-integration.contract.js';
@@ -50,6 +52,7 @@ import { OrderExpiryService } from '../orders/services/order-expiry.service.js';
 import { OrdersService } from '../orders/services/orders.service.js';
 import { VendorOrdersService } from '../orders/services/vendor-orders.service.js';
 import { SYSTEM_DEBT_ACTOR } from './debt.decorator.js';
+import { DebtCollectionLotService } from './services/debt-collection-lot.service.js';
 import { DebtCollectionService } from './services/debt-collection.service.js';
 import { DebtExtensionReportService } from './services/debt-extension-report.service.js';
 import { DebtHoldAdjustmentService } from './services/debt-hold-adjustment.service.js';
@@ -138,6 +141,9 @@ function createStatefulPrismaHarness() {
     carts: [] as any[],
     cartItems: [] as any[],
     payments: [] as any[],
+    collectionLots: [] as any[],
+    collectionLedgerEntries: [] as any[],
+    paymentAllocations: [] as any[],
     paymentAttempts: [] as any[],
     receivables: [] as any[],
     payables: [] as any[],
@@ -177,6 +183,9 @@ function createStatefulPrismaHarness() {
       carts: store.carts.map((r) => ({ ...r })),
       cartItems: store.cartItems.map((r) => ({ ...r })),
       payments: store.payments.map((r) => ({ ...r })),
+      collectionLots: store.collectionLots.map((r) => ({ ...r })),
+      collectionLedgerEntries: store.collectionLedgerEntries.map((r) => ({ ...r })),
+      paymentAllocations: store.paymentAllocations.map((r) => ({ ...r })),
       paymentAttempts: store.paymentAttempts.map((r) => ({ ...r })),
       receivables: store.receivables.map((r) => ({ ...r })),
       payables: store.payables.map((r) => ({ ...r })),
@@ -397,7 +406,12 @@ function createStatefulPrismaHarness() {
       if (include.vendorOrder || include?.select?.vendorOrder) {
         res.vendorOrder = store.vendorOrders.find((v) => v.id === row.vendorOrderId) ?? null;
       }
+    } else if (tableName === 'paymentAllocations') {
+      if (include.payment) res.payment = store.payments.find((payment) => payment.id === row.paymentId) ?? null;
+    } else if (tableName === 'collectionLots') {
+      if (include.payable) res.payable = store.payables.find((payable) => payable.collectionLotId === row.id) ?? null;
     } else if (tableName === 'receivables') {
+      if (include.creditorVendor) res.creditorVendor = store.vendorProfiles.find((vendor) => vendor.id === row.creditorVendorId);
       if (include.vendorOrder) {
         res.vendorOrder = store.vendorOrders.find((v) => v.id === row.vendorOrderId) ?? null;
       }
@@ -436,7 +450,8 @@ function createStatefulPrismaHarness() {
         ).map((item) => {
           const out: any = { ...item };
           if (itemInc?.payable) {
-            out.payable = store.payables.find((p) => p.id === item.payableId) ?? null;
+            const payable = store.payables.find((p) => p.id === item.payableId);
+            out.payable = payable ? { ...payable, collectionLot: store.collectionLots.find((lot) => lot.id === payable.collectionLotId) ?? null } : null;
           }
           if (itemInc?.holds) {
             out.holds = store.debtHolds.filter(
@@ -726,11 +741,15 @@ function createStatefulPrismaHarness() {
     return {
       __acquireLock: acquireLockFn ?? (() => Promise.resolve()),
       $queryRaw: vi.fn().mockResolvedValue([]),
+      $executeRaw: vi.fn().mockResolvedValue(1),
       user: makeRepo('users', ['id', 'email'], undoLog),
       vendorProfile: makeRepo('vendorProfiles', ['id', 'userId'], undoLog),
       creditBudget: makeRepo('creditBudgets', ['id', 'singletonKey'], undoLog),
       creditApplication: makeRepo('creditApplications', ['id'], undoLog),
-      creditAccount: makeRepo('creditAccounts', ['id', 'buyerId'], undoLog),
+      creditAccount: makeRepo('creditAccounts', ['id', ['buyerId', 'vendorId']], undoLog),
+      collectionLot: makeRepo('collectionLots', ['id'], undoLog),
+      collectionLedgerEntry: makeRepo('collectionLedgerEntries', ['idempotencyKey'], undoLog),
+      paymentAllocation: makeRepo('paymentAllocations', ['id'], undoLog),
       creditPolicyVersion: makeRepo('creditPolicyVersions', ['id', ['accountId', 'versionNo']], undoLog),
       creditReservation: makeRepo('creditReservations', ['id', 'sourceKey'], undoLog),
       parentOrder: makeRepo('parentOrders', ['id', 'orderNumber'], undoLog),
@@ -747,7 +766,7 @@ function createStatefulPrismaHarness() {
       payment: makeRepo('payments', ['id', 'parentOrderId'], undoLog),
       paymentAttempt: makeRepo('paymentAttempts', ['id'], undoLog),
       receivable: makeRepo('receivables', ['id', ['vendorOrderId', 'acceptanceRef']], undoLog),
-      payable: makeRepo('payables', ['id', ['vendorOrderId', 'acceptanceRef']], undoLog),
+      payable: makeRepo('payables', ['id'], undoLog),
       debtLedgerEntry: makeRepo('debtLedgerEntries', ['id', 'idempotencyKey'], undoLog),
       debtPayment: makeRepo('debtPayments', ['id', ['buyerId', 'idempotencyKey']], undoLog),
       debtPaymentAllocation: makeRepo('debtPaymentAllocations', ['id'], undoLog),
@@ -840,6 +859,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
 
   function seedActiveBuyerAccount(opts: {
     buyerId?: string;
+    vendorId?: string;
     limitVnd?: bigint;
     depositOnReceiptAllowed?: boolean;
     minReceiptDepositBps?: number;
@@ -891,6 +911,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     store.creditAccounts.push({
       id: accId,
       buyerId,
+      vendorId: opts.vendorId ?? VENDOR_AN_ID,
       status: opts.status ?? CreditAccountStatus.ACTIVE,
       creditLimitVnd: limitVnd,
       activePolicyVersionId: opts.accepted === false ? null : polId,
@@ -1012,10 +1033,24 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
       }),
     };
 
-    debtCheckout = new DebtCheckoutService(prisma, quoteContract, creditService);
+    const policies = {
+      resolveVendorOrderSalesPolicy: vi.fn(async () => ({
+        supportedModes: Object.values(DebtPaymentMode),
+        storePolicyVersionId: 'test-store',
+        productPolicyRefs: [],
+        policyFingerprint: 'test-store-version-1',
+        effectiveReceiptMinBps: 3000,
+        effectivePartialMinUpfrontBps: 1,
+        effectivePartialMaxTermDays: 90,
+        effectiveFullMaxTermDays: 90,
+      })),
+    } as unknown as SalesPaymentPolicyService;
+    debtCheckout = new DebtCheckoutService(prisma, quoteContract, creditService, policies);
+    paymentOptionsByQuote.clear();
     ledger = new DebtLedgerService();
-    recognition = new DebtRecognitionService(ledger, config);
-    collection = new DebtCollectionService(prisma, ledger);
+    const lots = new DebtCollectionLotService(ledger, config);
+    recognition = new DebtRecognitionService(ledger, lots);
+    collection = new DebtCollectionService(prisma, ledger, lots);
     holdAdjustment = new DebtHoldAdjustmentService(prisma, ledger);
     settlementService = new DebtSettlementService(prisma, ledger);
     extensionReport = new DebtExtensionReportService(prisma, config);
@@ -1088,6 +1123,56 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
   // BLOCK 1: TC01–TC07, TC09 & IT01–IT04
   // =========================================================================
 
+  function seedAcceptedVendorOrder(acceptedGoodsAmountVnd: bigint) {
+    const id = nextId();
+    store.vendorOrders.push({
+      id,
+      vendorId: VENDOR_AN_ID,
+      status: VendorOrderStatus.COMPLETED,
+      acceptedAt: new Date(),
+      acceptedGoodsAmountVnd,
+    });
+    return id;
+  }
+
+  async function captureOrderPayment(orderId: string, reference: string, amount: number) {
+    const result = await paymentContract.applyPaymentSucceeded(orderId, reference, amount);
+    const paymentId = nextId();
+    store.payments.push({ id: paymentId, parentOrderId: orderId, paidAt: new Date() });
+    for (const order of store.vendorOrders.filter((candidate) => candidate.parentOrderId === orderId)) {
+      store.paymentAllocations.push({
+        id: nextId(), paymentId, vendorOrderId: order.id,
+        merchandiseAmountVnd: order.requiredUpfrontGoodsVnd,
+      });
+    }
+    return result;
+  }
+
+  const paymentOptionsByQuote = new Map<string, Awaited<ReturnType<DebtCheckoutService['getPaymentOptions']>>>();
+  async function createDebtOrder(buyerId: string, key: string, dto: CreateOrderDto) {
+    const mode = dto.paymentMode ?? DebtPaymentMode.FULL_PAYMENT;
+    if (mode === DebtPaymentMode.FULL_PAYMENT) return ordersService.createOrder(buyerId, key, dto);
+    const quote = await quoteContract.getQuoteById(dto.checkoutQuoteId, buyerId);
+    const options = quote.consumedAt
+      ? paymentOptionsByQuote.get(quote.id)!
+      : await debtCheckout.getPaymentOptions(buyerId, quote.id);
+    paymentOptionsByQuote.set(quote.id, options);
+    return ordersService.createOrder(buyerId, key, {
+      checkoutQuoteId: quote.id,
+      vendorSelections: options.vendorGroups.map((group) => {
+        const option = group.options.find((candidate) => candidate.mode === mode)!;
+        const policyVersionId = dto.policyVersionId ?? option.policyVersionId;
+        return {
+          vendorGroupId: group.vendorGroupId,
+          paymentMode: mode,
+          upfrontBps: dto.upfrontBps ?? option.defaultUpfrontBps,
+          ...(policyVersionId ? { policyVersionId } : {}),
+          policyFingerprint: option.policyFingerprint,
+        };
+      }),
+    });
+  }
+
   it('TC01: Unapproved, PENDING_ACCEPTANCE, and SUSPENDED buyers are blocked from credit while FULL_PAYMENT works', async () => {
     seedFixtureBudget();
 
@@ -1095,11 +1180,11 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     const q1 = makeStockQuote({ buyerId: BUYER_A });
     quoteContract.__register(q1);
     const optsUnapproved = await debtCheckout.getPaymentOptions(BUYER_A, q1.id);
-    expect(optsUnapproved.options.find((o) => o.mode === DebtPaymentMode.FULL_PAYMENT)?.eligible).toBe(true);
-    expect(optsUnapproved.options.find((o) => o.mode === DebtPaymentMode.DEPOSIT_ON_RECEIPT)?.blockedReasons).toContain('CREDIT_NOT_APPROVED');
+    expect(optsUnapproved.vendorGroups[0]!.options.find((o) => o.mode === DebtPaymentMode.FULL_PAYMENT)?.eligible).toBe(true);
+    expect(optsUnapproved.vendorGroups[0]!.options.find((o) => o.mode === DebtPaymentMode.DEPOSIT_ON_RECEIPT)?.blockedReasons).toContain('CREDIT_NOT_APPROVED');
 
     await expect(
-      ordersService.createOrder(BUYER_A, 'idem-tc01-1', {
+      createDebtOrder(BUYER_A, 'idem-tc01-1', {
         checkoutQuoteId: q1.id,
         paymentMode: DebtPaymentMode.DEPOSIT_ON_RECEIPT,
       }),
@@ -1112,7 +1197,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
       accepted: false,
     });
     await expect(
-      ordersService.createOrder(BUYER_A, 'idem-tc01-2', {
+      createDebtOrder(BUYER_A, 'idem-tc01-2', {
         checkoutQuoteId: q1.id,
         paymentMode: DebtPaymentMode.FULL_CREDIT,
       }),
@@ -1124,23 +1209,25 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
       data: { status: CreditAccountStatus.SUSPENDED },
     });
     await expect(
-      ordersService.createOrder(BUYER_A, 'idem-tc01-3', {
+      createDebtOrder(BUYER_A, 'idem-tc01-3', {
         checkoutQuoteId: q1.id,
         paymentMode: DebtPaymentMode.FULL_CREDIT,
       }),
     ).rejects.toMatchObject({ code: ErrorCode.CREDIT_SUSPENDED });
   });
 
-  it('TC02 & TC03 / IT02: Reserves correctly within limit; rejects CREDIT_LIMIT_EXCEEDED and PLATFORM_BUDGET_EXCEEDED', async () => {
+  it('TC02 & TC03 / IT02: Reserves within the vendor limit and ignores the legacy platform budget', async () => {
     // Budget remaining = 5M (limit 35M, existing AR 30M), Buyer A limit 50M (AR 30M -> free 20M)
     seedFixtureBudget(35_000_000n);
-    const { polId } = seedActiveBuyerAccount({ buyerId: BUYER_A, limitVnd: 50_000_000n });
+    const { polId, accId } = seedActiveBuyerAccount({ buyerId: BUYER_A, limitVnd: 50_000_000n });
 
     store.receivables.push({
       id: nextId(),
       buyerId: BUYER_A,
       vendorOrderId: nextId(),
       acceptanceRef: 'seed-ar',
+      creditAccountId: store.creditPolicyVersions.find((policy) => policy.id === polId)!.accountId,
+      creditorVendorId: VENDOR_AN_ID,
       policyVersionId: polId,
       paymentMode: DebtPaymentMode.PARTIAL_CREDIT,
       originalAmountVnd: 30_000_000n,
@@ -1153,24 +1240,12 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
       version: 0,
     });
 
-    // Request 7M credit when platform budget only has 5M remaining -> 409 PLATFORM_BUDGET_EXCEEDED
     const qBudget = makeStockQuote({
       buyerId: BUYER_A,
       groups: [{ vendorId: VENDOR_AN_ID, goodsVnd: 10_000_000, shipVnd: 500_000 }],
     });
     quoteContract.__register(qBudget);
 
-    await expect(
-      ordersService.createOrder(BUYER_A, 'idem-it02', {
-        checkoutQuoteId: qBudget.id,
-        paymentMode: DebtPaymentMode.DEPOSIT_ON_RECEIPT,
-        upfrontBps: 3000,
-      }),
-    ).rejects.toMatchObject({ code: ErrorCode.PLATFORM_BUDGET_EXCEEDED });
-    expect(store.creditReservations).toHaveLength(0);
-
-    // Raise platform budget to 100M, then try 25M credit when Buyer only has 20M free -> CREDIT_LIMIT_EXCEEDED
-    store.creditBudgets[0].limitAmountVnd = 100_000_000n;
     const qOverLimit = makeStockQuote({
       buyerId: BUYER_A,
       groups: [{ vendorId: VENDOR_AN_ID, goodsVnd: 25_000_000, shipVnd: 0 }],
@@ -1178,7 +1253,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     quoteContract.__register(qOverLimit);
 
     await expect(
-      ordersService.createOrder(BUYER_A, 'idem-tc03-limit', {
+      createDebtOrder(BUYER_A, 'idem-tc03-limit', {
         checkoutQuoteId: qOverLimit.id,
         paymentMode: DebtPaymentMode.FULL_CREDIT,
       }),
@@ -1186,7 +1261,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     expect(store.creditReservations).toHaveLength(0);
 
     // Request 7M credit within both limits -> succeeds and reserves 7M
-    const resOrder = await ordersService.createOrder(BUYER_A, 'idem-tc02-ok', {
+    const resOrder = await createDebtOrder(BUYER_A, 'idem-tc02-ok', {
       checkoutQuoteId: qBudget.id,
       paymentMode: DebtPaymentMode.DEPOSIT_ON_RECEIPT,
       upfrontBps: 3000,
@@ -1207,6 +1282,8 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
       buyerId: BUYER_A,
       vendorOrderId: nextId(),
       acceptanceRef: 'fixA-ar',
+      creditAccountId: store.creditPolicyVersions.find((policy) => policy.id === polId)!.accountId,
+      creditorVendorId: VENDOR_AN_ID,
       policyVersionId: polId,
       paymentMode: DebtPaymentMode.PARTIAL_CREDIT,
       originalAmountVnd: 20_000_000n,
@@ -1232,16 +1309,16 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     });
 
     const q1 = makeStockQuote({ buyerId: BUYER_A, groups: [{ vendorId: VENDOR_AN_ID, goodsVnd: 15_000_000, shipVnd: 0 }] });
-    const q2 = makeStockQuote({ buyerId: BUYER_A, groups: [{ vendorId: VENDOR_BINH_ID, goodsVnd: 15_000_000, shipVnd: 0 }] });
+    const q2 = makeStockQuote({ buyerId: BUYER_A, groups: [{ vendorId: VENDOR_AN_ID, goodsVnd: 15_000_000, shipVnd: 0 }] });
     quoteContract.__register(q1);
     quoteContract.__register(q2);
 
     const results = await Promise.allSettled([
-      ordersService.createOrder(BUYER_A, 'idem-conc-1', {
+      createDebtOrder(BUYER_A, 'idem-conc-1', {
         checkoutQuoteId: q1.id,
         paymentMode: DebtPaymentMode.FULL_CREDIT,
       }),
-      ordersService.createOrder(BUYER_A, 'idem-conc-2', {
+      createDebtOrder(BUYER_A, 'idem-conc-2', {
         checkoutQuoteId: q2.id,
         paymentMode: DebtPaymentMode.FULL_CREDIT,
       }),
@@ -1266,12 +1343,12 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     // IT03: Idempotency replay & conflict
     const q1 = makeStockQuote({ buyerId: BUYER_A, groups: [{ vendorId: VENDOR_AN_ID, goodsVnd: 10_000_000, shipVnd: 500_000 }] });
     quoteContract.__register(q1);
-    const created1 = await ordersService.createOrder(BUYER_A, 'idem-it03', {
+    const created1 = await createDebtOrder(BUYER_A, 'idem-it03', {
       checkoutQuoteId: q1.id,
       paymentMode: DebtPaymentMode.DEPOSIT_ON_RECEIPT,
       upfrontBps: 3000,
     });
-    const replayed = await ordersService.createOrder(BUYER_A, 'idem-it03', {
+    const replayed = await createDebtOrder(BUYER_A, 'idem-it03', {
       checkoutQuoteId: q1.id,
       paymentMode: DebtPaymentMode.DEPOSIT_ON_RECEIPT,
       upfrontBps: 3000,
@@ -1280,7 +1357,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     expect(store.creditReservations).toHaveLength(1);
 
     await expect(
-      ordersService.createOrder(BUYER_A, 'idem-it03', {
+      createDebtOrder(BUYER_A, 'idem-it03', {
         checkoutQuoteId: q1.id,
         paymentMode: DebtPaymentMode.FULL_CREDIT,
       }),
@@ -1309,7 +1386,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     // IT04: Verified deposit 3.5M -> FINANCIAL_AUTHORIZED & PARTIALLY_PAID (NOT SUCCEEDED), reservation -> COMMITTED
     const payInfo = await paymentContract.getPayableOrder(created1.id);
     expect(payInfo.totalVnd).toBe(3_500_000);
-    const applied = await paymentContract.applyPaymentSucceeded(created1.id, 'PAYOS-DEP-1', 3_500_000);
+    const applied = await captureOrderPayment(created1.id, 'PAYOS-DEP-1', 3_500_000);
     expect(applied.status).toBe(ParentOrderStatus.FINANCIAL_AUTHORIZED);
     expect(applied.paymentStatus).toBe(PaymentStatus.PARTIALLY_PAID);
     expect(applied.paymentStatus).not.toBe(PaymentStatus.SUCCEEDED);
@@ -1318,7 +1395,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     // TC05: Cancel before payment & expiry timeout release reservation
     const q2 = makeStockQuote({ buyerId: BUYER_A, groups: [{ vendorId: VENDOR_AN_ID, goodsVnd: 8_000_000, shipVnd: 0 }] });
     quoteContract.__register(q2);
-    const created2 = await ordersService.createOrder(BUYER_A, 'idem-cancel-2', {
+    const created2 = await createDebtOrder(BUYER_A, 'idem-cancel-2', {
       checkoutQuoteId: q2.id,
       paymentMode: DebtPaymentMode.DEPOSIT_ON_RECEIPT,
       upfrontBps: 3000,
@@ -1331,7 +1408,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     // Expiry timeout
     const q3 = makeStockQuote({ buyerId: BUYER_A, groups: [{ vendorId: VENDOR_AN_ID, goodsVnd: 5_000_000, shipVnd: 0 }] });
     quoteContract.__register(q3);
-    const created3 = await ordersService.createOrder(BUYER_A, 'idem-expire-3', {
+    const created3 = await createDebtOrder(BUYER_A, 'idem-expire-3', {
       checkoutQuoteId: q3.id,
       paymentMode: DebtPaymentMode.DEPOSIT_ON_RECEIPT,
       upfrontBps: 3000,
@@ -1359,6 +1436,8 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     const sum = Array.from(alloc.values()).reduce((a, b) => a + b, 0);
     expect(sum).toBe(3_333_333);
 
+    seedActiveBuyerAccount({ buyerId: BUYER_A, vendorId: VENDOR_BINH_ID });
+
     // Multi-vendor order accepted at different times (TC38)
     const qMulti = makeStockQuote({
       buyerId: BUYER_A,
@@ -1369,7 +1448,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     });
     quoteContract.__register(qMulti);
 
-    const po = await ordersService.createOrder(BUYER_A, 'idem-multi-1', {
+    const po = await createDebtOrder(BUYER_A, 'idem-multi-1', {
       checkoutQuoteId: qMulti.id,
       paymentMode: DebtPaymentMode.DEPOSIT_ON_RECEIPT,
       upfrontBps: 3000,
@@ -1378,7 +1457,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     expect(po.creditAmountVnd).toBe(7_000_000);
     expect(po.vendorOrders[0]!.requiredUpfrontGoodsVnd! + po.vendorOrders[1]!.requiredUpfrontGoodsVnd!).toBe(3_000_000);
 
-    await paymentContract.applyPaymentSucceeded(po.id, 'PAYOS-MULTI-1', po.requiredUpfrontTotalVnd!);
+    await captureOrderPayment(po.id, 'PAYOS-MULTI-1', po.requiredUpfrontTotalVnd!);
 
     const voAn = po.vendorOrders.find((v) => v.vendorId === VENDOR_AN_ID)!;
     const voBinh = po.vendorOrders.find((v) => v.vendorId === VENDOR_BINH_ID)!;
@@ -1407,7 +1486,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
   // BLOCK 2: TC08, TC09, TC17, TC30–TC37 & IT05–IT08
   // =========================================================================
 
-  it('TC30–TC32, TC09 & IT05: Fixture B DEPOSIT_ON_RECEIPT full acceptance -> AR=7M dueAt=acceptedAt, AP=8M, collect 7M idempotently', async () => {
+  it('TC30–TC32, TC09 & IT05: Fixture B DEPOSIT_ON_RECEIPT full acceptance -> AR=7M dueAt=acceptedAt, AP=2.4M, collect 7M idempotently', async () => {
     seedFixtureBudget(100_000_000n);
     const { accId } = seedActiveBuyerAccount({ buyerId: BUYER_A, limitVnd: 50_000_000n });
 
@@ -1417,12 +1496,12 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     });
     quoteContract.__register(q);
 
-    const po = await ordersService.createOrder(BUYER_A, 'idem-fixB-full', {
+    const po = await createDebtOrder(BUYER_A, 'idem-fixB-full', {
       checkoutQuoteId: q.id,
       paymentMode: DebtPaymentMode.DEPOSIT_ON_RECEIPT,
       upfrontBps: 3000,
     });
-    await paymentContract.applyPaymentSucceeded(po.id, 'PAYOS-B1', 3_500_000);
+    await captureOrderPayment(po.id, 'PAYOS-B1', 3_500_000);
 
     const vo = po.vendorOrders[0]!;
     await vendorOrdersService.readyToShip(VENDOR_AN_USER, vo.id);
@@ -1444,12 +1523,13 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     const ap = store.payables[0];
     expect(ar.originalAmountVnd).toBe(7_000_000n);
     expect(ar.dueAt.toISOString()).toBe(acceptedVo.acceptedAt);
-    expect(ap.originalAmountVnd).toBe(8_000_000n); // 2000 bps commission -> 80% = 8M
+    expect(ap.originalAmountVnd).toBe(2_400_000n); // Only the deposit is eligible
     expect(store.creditReservations[0].status).toBe(CreditReservationStatus.CONSUMED);
     expect(store.creditReservations[0].remainingAmountVnd).toBe(0n);
 
     // Collect remaining 7M receipt balance
     const dp = await collection.createDebtPayment(BUYER_A, 'pay-rec-bal-1', {
+      vendorId: VENDOR_AN_ID,
       purpose: DebtPaymentPurpose.RECEIPT_BALANCE,
       strategy: DebtCollectionStrategy.SELECTED,
       amountVnd: 7_000_000,
@@ -1468,11 +1548,11 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
 
     const exp = await reservationService.computeAccountExposure(prisma, accId, BUYER_A);
     expect(exp.totalExposureVnd).toBe(0);
-    const accSummary = await creditService.getBuyerCreditAccount(BUYER_A);
+    const accSummary = await creditService.getBuyerCreditAccount(BUYER_A, VENDOR_AN_ID);
     expect(accSummary.availableCreditVnd).toBe(50_000_000);
   });
 
-  it('TC08, TC33 / IT06: Partial acceptance 9M out of 10M (3M deposit) -> AR=6M, AP=7.2M, available=44M, cannot collect old 7M', async () => {
+  it('TC08, TC33 / IT06: Partial acceptance 9M out of 10M (3M deposit) -> AR=6M, AP=2.4M, available=44M, cannot collect old 7M', async () => {
     seedFixtureBudget(100_000_000n);
     seedActiveBuyerAccount({ buyerId: BUYER_A, limitVnd: 50_000_000n });
 
@@ -1482,12 +1562,12 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     });
     quoteContract.__register(q);
 
-    const po = await ordersService.createOrder(BUYER_A, 'idem-fixB-part', {
+    const po = await createDebtOrder(BUYER_A, 'idem-fixB-part', {
       checkoutQuoteId: q.id,
       paymentMode: DebtPaymentMode.DEPOSIT_ON_RECEIPT,
       upfrontBps: 3000,
     });
-    await paymentContract.applyPaymentSucceeded(po.id, 'PAYOS-B2', 3_500_000);
+    await captureOrderPayment(po.id, 'PAYOS-B2', 3_500_000);
 
     const vo = po.vendorOrders[0]!;
     await vendorOrdersService.readyToShip(VENDOR_AN_USER, vo.id);
@@ -1501,14 +1581,15 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     const ar = store.receivables[0];
     const ap = store.payables[0];
     expect(ar.originalAmountVnd).toBe(6_000_000n);
-    expect(ap.originalAmountVnd).toBe(7_200_000n);
+    expect(ap.originalAmountVnd).toBe(2_400_000n);
 
-    const acc = await creditService.getBuyerCreditAccount(BUYER_A);
+    const acc = await creditService.getBuyerCreditAccount(BUYER_A, VENDOR_AN_ID);
     expect(acc.availableCreditVnd).toBe(44_000_000);
 
     // Cannot collect old 7M
     await expect(
       collection.createDebtPayment(BUYER_A, 'pay-old-7m', {
+        vendorId: VENDOR_AN_ID,
         purpose: DebtPaymentPurpose.RECEIPT_BALANCE,
         strategy: DebtCollectionStrategy.SELECTED,
         amountVnd: 7_000_000,
@@ -1527,12 +1608,12 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     });
     quoteContract.__register(q);
 
-    const po = await ordersService.createOrder(BUYER_A, 'idem-fixB-over', {
+    const po = await createDebtOrder(BUYER_A, 'idem-fixB-over', {
       checkoutQuoteId: q.id,
       paymentMode: DebtPaymentMode.DEPOSIT_ON_RECEIPT,
       upfrontBps: 3000,
     });
-    await paymentContract.applyPaymentSucceeded(po.id, 'PAYOS-B3', 3_500_000);
+    await captureOrderPayment(po.id, 'PAYOS-B3', 3_500_000);
 
     const vo = po.vendorOrders[0]!;
     await vendorOrdersService.readyToShip(VENDOR_AN_USER, vo.id);
@@ -1565,12 +1646,12 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     });
     quoteContract.__register(q);
 
-    const po = await ordersService.createOrder(BUYER_A, 'idem-pc-1', {
+    const po = await createDebtOrder(BUYER_A, 'idem-pc-1', {
       checkoutQuoteId: q.id,
       paymentMode: DebtPaymentMode.PARTIAL_CREDIT,
       upfrontBps: 3000,
     });
-    await paymentContract.applyPaymentSucceeded(po.id, 'PAYOS-PC1', 3_500_000);
+    await captureOrderPayment(po.id, 'PAYOS-PC1', 3_500_000);
 
     const vo = po.vendorOrders[0]!;
     await vendorOrdersService.readyToShip(VENDOR_AN_USER, vo.id);
@@ -1581,7 +1662,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     const ar = store.receivables[0];
     const ap = store.payables[0];
     expect(ar.outstandingAmountVnd).toBe(7_000_000n);
-    expect(ap.outstandingAmountVnd).toBe(8_000_000n);
+    expect(ap.outstandingAmountVnd).toBe(2_400_000n);
 
     // Vendor adds bank account & Admin settles + pays AP 8M independently even though AR is still unpaid
     await settlementService.createVendorBankAccount(VENDOR_AN_USER, {
@@ -1615,12 +1696,12 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
       groups: [{ vendorId: VENDOR_AN_ID, goodsVnd: 10_000_000, shipVnd: 500_000 }],
     });
     quoteContract.__register(qCancel);
-    const poCancel = await ordersService.createOrder(BUYER_A, 'idem-tc37', {
+    const poCancel = await createDebtOrder(BUYER_A, 'idem-tc37', {
       checkoutQuoteId: qCancel.id,
       paymentMode: DebtPaymentMode.DEPOSIT_ON_RECEIPT,
       upfrontBps: 3000,
     });
-    await paymentContract.applyPaymentSucceeded(poCancel.id, 'PAYOS-TC37', 3_500_000);
+    await captureOrderPayment(poCancel.id, 'PAYOS-TC37', 3_500_000);
     await ordersService.cancelOrderByAdmin(ADMIN_ID, poCancel.id, 'Hủy trước nghiệm thu');
     const resCancel = store.creditReservations.find((r) => r.vendorOrderId === poCancel.vendorOrders[0]!.id);
     expect(resCancel.status).toBe(CreditReservationStatus.RELEASED);
@@ -1633,15 +1714,17 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
 
   it('TC10–TC16 / IT09–IT11: Partial payment, multi-AR AUTO 8/12/10M->15M, failed payment, overdue block & reactivation, concurrent collection, extension', async () => {
     seedFixtureBudget(100_000_000n);
-    const { polId } = seedActiveBuyerAccount({ buyerId: BUYER_A, limitVnd: 50_000_000n, overdueBlock: true, graceMinutes: 0 });
+    const { polId, accId } = seedActiveBuyerAccount({ buyerId: BUYER_A, limitVnd: 50_000_000n, overdueBlock: true, graceMinutes: 0 });
 
     // IT09: Create overdue AR 7M
     const arOverdueId = nextId();
     store.receivables.push({
       id: arOverdueId,
       buyerId: BUYER_A,
-      vendorOrderId: nextId(),
+      vendorOrderId: seedAcceptedVendorOrder(7_000_000n),
       acceptanceRef: 'ar-od-1',
+      creditAccountId: store.creditPolicyVersions.find((policy) => policy.id === polId)!.accountId,
+      creditorVendorId: VENDOR_AN_ID,
       policyVersionId: polId,
       paymentMode: DebtPaymentMode.PARTIAL_CREDIT,
       originalAmountVnd: 7_000_000n,
@@ -1667,7 +1750,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     const qBlocked = makeStockQuote({ buyerId: BUYER_A, groups: [{ vendorId: VENDOR_AN_ID, goodsVnd: 2_000_000, shipVnd: 0 }] });
     quoteContract.__register(qBlocked);
     await expect(
-      ordersService.createOrder(BUYER_A, 'idem-od-block', {
+      createDebtOrder(BUYER_A, 'idem-od-block', {
         checkoutQuoteId: qBlocked.id,
         paymentMode: DebtPaymentMode.FULL_CREDIT,
       }),
@@ -1675,6 +1758,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
 
     // TC13: Failed payment leaves AR untouched at 7M
     const dpFail = await collection.createDebtPayment(BUYER_A, 'dp-fail-1', {
+      vendorId: VENDOR_AN_ID,
       purpose: DebtPaymentPurpose.DEBT_COLLECTION,
       strategy: DebtCollectionStrategy.SELECTED,
       amountVnd: 4_000_000,
@@ -1685,6 +1769,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
 
     // TC10 / IT09: Pay 4M -> AR=3M (still overdue & blocked)
     const dp4 = await collection.createDebtPayment(BUYER_A, 'dp-part-4m', {
+      vendorId: VENDOR_AN_ID,
       purpose: DebtPaymentPurpose.DEBT_COLLECTION,
       strategy: DebtCollectionStrategy.SELECTED,
       amountVnd: 4_000_000,
@@ -1692,17 +1777,19 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     });
     await collection.resolveDebtPayment(dp4.id, 'SUCCEEDED', SYSTEM_DEBT_ACTOR);
     expect(store.receivables.find((r) => r.id === arOverdueId).outstandingAmountVnd).toBe(3_000_000n);
-    expect((await creditService.getBuyerCreditAccount(BUYER_A)).blockedReasons).toContain('OVERDUE_DEBT');
+    expect((await creditService.getBuyerCreditAccount(BUYER_A, VENDOR_AN_ID)).blockedReasons).toContain('OVERDUE_DEBT');
 
     // IT11: Two concurrent collections for remaining 3M -> only 1 succeeds, 1 throws 409 INSUFFICIENT_COLLECTABLE
     const concPay = await Promise.allSettled([
       collection.createDebtPayment(BUYER_A, 'dp-conc-3m-1', {
+        vendorId: VENDOR_AN_ID,
         purpose: DebtPaymentPurpose.DEBT_COLLECTION,
         strategy: DebtCollectionStrategy.SELECTED,
         amountVnd: 3_000_000,
         receivableIds: [arOverdueId],
       }),
       collection.createDebtPayment(BUYER_A, 'dp-conc-3m-2', {
+        vendorId: VENDOR_AN_ID,
         purpose: DebtPaymentPurpose.DEBT_COLLECTION,
         strategy: DebtCollectionStrategy.SELECTED,
         amountVnd: 3_000_000,
@@ -1719,7 +1806,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     await collection.resolveDebtPayment(concOk[0]!.value.id, 'SUCCEEDED', SYSTEM_DEBT_ACTOR);
     expect(store.receivables.find((r) => r.id === arOverdueId).outstandingAmountVnd).toBe(0n);
     expect(store.receivables.find((r) => r.id === arOverdueId).recordStatus).toBe(DebtRecordStatus.CLOSED);
-    const reactivatedAcc = await creditService.getBuyerCreditAccount(BUYER_A);
+    const reactivatedAcc = await creditService.getBuyerCreditAccount(BUYER_A, VENDOR_AN_ID);
     expect(reactivatedAcc.blockedReasons).toEqual([]);
     expect(reactivatedAcc.allowedActions).toContain('CHECKOUT');
 
@@ -1730,8 +1817,10 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
       store.receivables.push({
         id,
         buyerId: BUYER_A,
-        vendorOrderId: nextId(),
+        vendorOrderId: seedAcceptedVendorOrder(amt),
         acceptanceRef: `auto-${id}`,
+        creditorVendorId: VENDOR_AN_ID,
+        creditAccountId: accId,
         policyVersionId: polId,
         paymentMode: DebtPaymentMode.FULL_CREDIT,
         originalAmountVnd: amt,
@@ -1759,6 +1848,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     const ar10 = mkAr(10_000_000n, 15);
 
     const dpAuto = await collection.createDebtPayment(BUYER_A, 'dp-auto-15m', {
+      vendorId: VENDOR_AN_ID,
       purpose: DebtPaymentPurpose.DEBT_COLLECTION,
       strategy: DebtCollectionStrategy.AUTO,
       amountVnd: 15_000_000,
@@ -1781,7 +1871,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
       reason: 'Chờ nghiệm thu dự án đối tác',
       version: ar12Obj.version,
     });
-    const approvedExt = await extensionReport.reviewExtension(ADMIN_ID, extReq.id, true, {
+    const approvedExt = await extensionReport.reviewExtension(VENDOR_AN_USER, extReq.id, true, {
       version: extReq.version,
       reason: 'Đồng ý gia hạn 10 ngày',
     });
@@ -1936,6 +2026,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     expect(store.payables.find((p) => p.id === apBinhId).heldAmountVnd).toBe(0n);
 
     // IT13: Vendor An fault 67,500 -> AP reduced by 67,500 (532,500), remaining 22,500 released to available
+    if (!('id' in holdAn)) throw new Error('Expected a payable hold');
     const adjAn = await holdAdjustment.applyAdjustment(ADMIN_ID, {
       obligationType: DebtType.AP,
       obligationId: apAnId,
@@ -1959,6 +2050,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
       heldAmountVnd: 100_000,
       reason: 'Kiểm tra hư hỏng vận chuyển',
     });
+    if (!('id' in holdCarrier)) throw new Error('Expected a payable hold');
     const adjCarrier = await holdAdjustment.applyAdjustment(ADMIN_ID, {
       obligationType: DebtType.AP,
       obligationId: apAnId,
@@ -2154,14 +2246,14 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
       groups: [{ vendorId: VENDOR_AN_ID, goodsVnd: 10_000_000, shipVnd: 0 }],
     });
     quoteContract.__register(qOld);
-    const oldOrder = await ordersService.createOrder(BUYER_A, 'idem-pol-v1', {
+    const oldOrder = await createDebtOrder(BUYER_A, 'idem-pol-v1', {
       checkoutQuoteId: qOld.id,
       paymentMode: DebtPaymentMode.FULL_CREDIT,
     });
     expect(oldOrder.policyVersionId).toBe(polV1Id);
 
-    // Admin issues NEW_POLICY v2 (termDays = 15) and Buyer accepts v2
-    const updatedAcc = await creditService.updateAdminCreditAccount(ADMIN_ID, accId, {
+    // Vendor issues NEW_POLICY v2 (termDays = 15) and Buyer accepts v2
+    const updatedAcc = await creditService.updateVendorCreditAccount(VENDOR_AN_USER, accId, {
       version: 0,
       action: 'NEW_POLICY',
       reason: 'Giảm kỳ hạn từ 30 xuống 15 ngày',
@@ -2182,6 +2274,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     expect(polV2Id).not.toBe(polV1Id);
 
     await creditService.acceptPolicy(BUYER_A, {
+      vendorId: VENDOR_AN_ID,
       policyVersionId: polV2Id,
       version: updatedAcc.version,
       accepted: true,
@@ -2193,7 +2286,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
       groups: [{ vendorId: VENDOR_AN_ID, goodsVnd: 5_000_000, shipVnd: 0 }],
     });
     quoteContract.__register(qNew);
-    const newOrder = await ordersService.createOrder(BUYER_A, 'idem-pol-v2', {
+    const newOrder = await createDebtOrder(BUYER_A, 'idem-pol-v2', {
       checkoutQuoteId: qNew.id,
       paymentMode: DebtPaymentMode.FULL_CREDIT,
     });
@@ -2214,6 +2307,16 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     const diffDaysNew = Math.round((arNew.dueAt.getTime() - arNew.recognizedAt.getTime()) / 86400_000);
     expect(diffDaysOld).toBeGreaterThanOrEqual(29);
     expect(diffDaysNew).toBeLessThanOrEqual(16);
+
+    expect(store.payables).toHaveLength(0);
+    const payment = await collection.createDebtPayment(BUYER_A, 'g3-verified-source', {
+      vendorId: VENDOR_AN_ID,
+      purpose: DebtPaymentPurpose.DEBT_COLLECTION,
+      strategy: DebtCollectionStrategy.SELECTED,
+      amountVnd: 1_000_000,
+      receivableIds: [arOld.id],
+    });
+    await collection.resolveDebtPayment(payment.id, 'SUCCEEDED');
 
     // TC26 / IT18: G3 DebtAgreement PENDING_SIGNATURE blocks adjustment until EFFECTIVE
     const set = await settlementService.createSettlement(ADMIN_ID, {
@@ -2260,7 +2363,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
 
   it('TC27 / IT19: Cross-tenant access throws 403 FORBIDDEN for Buyer and Vendor', async () => {
     seedFixtureBudget(100_000_000n);
-    const { polId } = seedActiveBuyerAccount({ buyerId: BUYER_A, limitVnd: 50_000_000n });
+    const { polId, accId } = seedActiveBuyerAccount({ buyerId: BUYER_A, limitVnd: 50_000_000n });
     seedActiveBuyerAccount({ buyerId: BUYER_B, limitVnd: 50_000_000n });
 
     const arA = nextId();
@@ -2269,6 +2372,8 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
       buyerId: BUYER_A,
       vendorOrderId: nextId(),
       acceptanceRef: 'ar-tenant-a',
+      creditAccountId: store.creditPolicyVersions.find((policy) => policy.id === polId)!.accountId,
+      creditorVendorId: VENDOR_AN_ID,
       policyVersionId: polId,
       paymentMode: DebtPaymentMode.FULL_CREDIT,
       originalAmountVnd: 1_000_000n,
@@ -2357,7 +2462,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
 
   it('TC31, IT11 (excess unapplied), IT15 (stale revision), & TC27 (order/payment 403): Failed deposit blocks shipping, excess payment records unapplied without negative AR, stale finalize returns 409 STALE_VERSION', async () => {
     seedFixtureBudget(100_000_000n);
-    const { polId } = seedActiveBuyerAccount({ buyerId: BUYER_A, limitVnd: 50_000_000n });
+    const { polId, accId } = seedActiveBuyerAccount({ buyerId: BUYER_A, limitVnd: 50_000_000n });
     seedActiveBuyerAccount({ buyerId: BUYER_B, limitVnd: 50_000_000n });
 
     // TC31: DEPOSIT_ON_RECEIPT with failed deposit -> Vendor cannot readyToShip / ship
@@ -2366,7 +2471,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
       groups: [{ vendorId: VENDOR_AN_ID, goodsVnd: 10_000_000, shipVnd: 500_000 }],
     });
     quoteContract.__register(q);
-    const po = await ordersService.createOrder(BUYER_A, 'idem-tc31', {
+    const po = await createDebtOrder(BUYER_A, 'idem-tc31', {
       checkoutQuoteId: q.id,
       paymentMode: DebtPaymentMode.DEPOSIT_ON_RECEIPT,
       upfrontBps: 3000,
@@ -2389,8 +2494,10 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     store.receivables.push({
       id: arId,
       buyerId: BUYER_A,
-      vendorOrderId: nextId(),
+      vendorOrderId: seedAcceptedVendorOrder(5_000_000n),
       acceptanceRef: 'ar-unapplied',
+      creditAccountId: store.creditPolicyVersions.find((policy) => policy.id === polId)!.accountId,
+      creditorVendorId: VENDOR_AN_ID,
       policyVersionId: polId,
       paymentMode: DebtPaymentMode.FULL_CREDIT,
       originalAmountVnd: 5_000_000n,
@@ -2412,6 +2519,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
       effectiveAt: new Date(),
     });
     const dp5 = await collection.createDebtPayment(BUYER_A, 'dp-excess-5m', {
+      vendorId: VENDOR_AN_ID,
       purpose: DebtPaymentPurpose.DEBT_COLLECTION,
       strategy: DebtCollectionStrategy.SELECTED,
       amountVnd: 5_000_000,

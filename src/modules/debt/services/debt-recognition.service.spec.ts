@@ -1,4 +1,3 @@
-import { ConfigService } from '@nestjs/config';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErrorCode } from '../../../common/errors/error-code.js';
 import {
@@ -7,8 +6,8 @@ import {
   OrderActorType,
   OrderFinancialStatus,
   PaymentStatus,
-  VendorAgreementStatus,
 } from '../../../generated/prisma/enums.js';
+import type { DebtCollectionLotService } from './debt-collection-lot.service.js';
 import { DebtLedgerService } from './debt-ledger.service.js';
 import { DebtRecognitionService } from './debt-recognition.service.js';
 
@@ -24,14 +23,15 @@ describe('DebtRecognitionService', () => {
 
   beforeEach(() => {
     ledger = new DebtLedgerService();
-    const config = {
-      get: vi.fn((key: string) => {
-        if (key === 'DEFAULT_VENDOR_COMMISSION_BPS') return '500';
-        if (key === 'DEFAULT_VENDOR_PAYABLE_TERM_DAYS') return '7';
-        return undefined;
-      }),
-    } as unknown as ConfigService;
-    service = new DebtRecognitionService(ledger, config);
+    const lots = {
+      readVendorPayableTermDays: () => 7,
+      recognizePendingLotsOnAcceptance: vi.fn(async (_tx, _id, accepted: bigint) => ({
+        lots: [],
+        payables: accepted === 10_000_000n ? [{ originalAmountVnd: 1_900_000n }] : [],
+        overpaidRefundVnd: 0n,
+      })),
+    } as unknown as DebtCollectionLotService;
+    service = new DebtRecognitionService(ledger, lots);
   });
 
   const makeTx = (overrides: Record<string, any> = {}) => {
@@ -97,7 +97,9 @@ describe('DebtRecognitionService', () => {
           Promise.resolve({ id: 'ar-1', version: 0, ...data }),
         ),
       },
+      collectionLot: { count: vi.fn().mockResolvedValue(1) },
       payable: {
+        findMany: vi.fn().mockResolvedValue(overrides.existingPayable ? [overrides.existingPayable] : []),
         findUnique: vi.fn().mockResolvedValue(overrides.existingPayable ?? null),
         create: vi.fn().mockImplementation(({ data }) =>
           Promise.resolve({ id: 'ap-1', version: 0, ...data }),
@@ -131,7 +133,7 @@ describe('DebtRecognitionService', () => {
     return tx;
   };
 
-  it('recognizes PARTIAL_CREDIT AR and independent 95% AP on delivery acceptance', async () => {
+  it('recognizes PARTIAL_CREDIT AR and the payable provided by verified collection lots', async () => {
     const tx = makeTx();
     tx.receivable.findUnique
       .mockResolvedValueOnce(null)
@@ -159,7 +161,7 @@ describe('DebtRecognitionService', () => {
 
     expect(result.idempotent).toBe(false);
     expect(result.arAmountVnd).toBe(8_000_000n);
-    expect(result.apAmountVnd).toBe(9_500_000n);
+    expect(result.apAmountVnd).toBe(1_900_000n);
     expect(result.refundDueVnd).toBe(0n);
     expect(tx.creditReservation.update).toHaveBeenCalledWith({
       where: { id: 'res-1' },
@@ -238,7 +240,7 @@ describe('DebtRecognitionService', () => {
     });
     expect(resFull.receivable).toBeNull();
     expect(resFull.arAmountVnd).toBe(0n);
-    expect(resFull.apAmountVnd).toBe(9_500_000n);
+    expect(resFull.apAmountVnd).toBe(1_900_000n);
 
     // Case 2: Overpaid upfront (upfront 5M, accepted 3M -> refundDue 2M, AR = 0)
     const txOver = makeTx({

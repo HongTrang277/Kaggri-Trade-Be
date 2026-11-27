@@ -160,6 +160,13 @@ export class SalesPaymentPolicyService {
     return this.getEffectiveStorePolicyByVendorId(vendor.id);
   }
 
+  async assertStorePolicyConfigured(vendorId: string, client: PrismaTransactionClient | PrismaService = this.prisma): Promise<void> {
+    const policy = await this.getEffectiveStorePolicyByVendorId(vendorId, client);
+    if (!policy.id) {
+      throw new AppException(ErrorCode.PAYMENT_POLICY_REQUIRED, 'Nhà cung cấp cần thiết lập chính sách thanh toán trước khi công khai sản phẩm', HttpStatus.CONFLICT);
+    }
+  }
+
   /**
    * Vendor cập nhật chính sách thanh toán cửa hàng (tạo phiên bản mới bất biến).
    */
@@ -211,6 +218,7 @@ export class SalesPaymentPolicyService {
     const vendor = await this.requireVendorProfile(vendorUserId);
 
     return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT "id" FROM "vendor_profiles" WHERE "id" = ${vendor.id}::uuid FOR UPDATE`;
       const current = await tx.salesPaymentPolicyVersion.findFirst({
         where: { vendorId: vendor.id, effectiveTo: null },
         orderBy: { versionNo: 'desc' },
@@ -385,6 +393,7 @@ export class SalesPaymentPolicyService {
     }
 
     await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT "id" FROM "vendor_profiles" WHERE "id" = ${vendor.id}::uuid FOR UPDATE`;
       const storePolicy = await tx.salesPaymentPolicyVersion.findFirst({
         where: { vendorId: vendor.id, effectiveTo: null },
         orderBy: { versionNo: 'desc' },

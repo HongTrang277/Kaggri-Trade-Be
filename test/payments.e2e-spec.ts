@@ -47,6 +47,7 @@ suite('Module 6 payments (PostgreSQL E2E)', () => {
   let buyerToken: string;
   let otherBuyerToken: string;
   let vendorToken: string;
+  let vendorBToken: string;
   let vendorAUserId: string;
   let vendorBUserId: string;
   let vendorAId: string;
@@ -184,6 +185,8 @@ suite('Module 6 payments (PostgreSQL E2E)', () => {
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = module.createNestApplication();
     app.setGlobalPrefix('api/v1');
+    app.getHttpAdapter().getInstance().set('json replacer', (_key: string, value: unknown) =>
+      typeof value === 'bigint' ? Number(value) : value);
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     await app.init();
     prisma = app.get(PrismaService);
@@ -214,10 +217,27 @@ suite('Module 6 payments (PostgreSQL E2E)', () => {
     buyerToken = await login('buyer');
     otherBuyerToken = await login('other-buyer');
     vendorToken = await login('vendor-a');
+    vendorBToken = await login('vendor-b');
   });
 
   afterAll(async () => {
     if (prisma) {
+      await prisma.payoutAllocation.deleteMany();
+      await prisma.vendorPayout.deleteMany();
+      await prisma.vendorBankAccount.deleteMany();
+      await prisma.settlementItem.deleteMany();
+      await prisma.settlement.deleteMany();
+      await prisma.collectionLedgerEntry.deleteMany();
+      await prisma.debtLedgerEntry.deleteMany();
+      await prisma.payable.deleteMany();
+      await prisma.collectionLot.deleteMany();
+      await prisma.debtPaymentAllocation.deleteMany();
+      await prisma.debtPayment.deleteMany();
+      await prisma.receivable.deleteMany();
+      await prisma.creditReservation.deleteMany();
+      await prisma.debtAuditEvent.deleteMany();
+      await prisma.debtOutboxEvent.deleteMany();
+      await prisma.creditApplication.deleteMany();
       await prisma.paymentAuditEvent.deleteMany();
       await prisma.paymentEvent.deleteMany();
       await prisma.paymentTransaction.deleteMany();
@@ -233,6 +253,11 @@ suite('Module 6 payments (PostgreSQL E2E)', () => {
       await prisma.orderItem.deleteMany();
       await prisma.vendorOrder.deleteMany();
       await prisma.parentOrder.deleteMany();
+      await prisma.creditAccount.updateMany({ data: { activePolicyVersionId: null } });
+      await prisma.creditPolicyVersion.deleteMany();
+      await prisma.creditAccount.deleteMany();
+      await prisma.productPaymentPolicyVersion.deleteMany();
+      await prisma.salesPaymentPolicyVersion.deleteMany();
       await prisma.checkoutQuoteItem.deleteMany();
       await prisma.checkoutQuoteVendorGroup.deleteMany();
       await prisma.checkoutQuote.deleteMany();
@@ -249,6 +274,164 @@ suite('Module 6 payments (PostgreSQL E2E)', () => {
       await prisma.user.deleteMany({ where: { email: { in: emails } } });
     }
     if (app) await app.close();
+  });
+
+  it('V3: checkout hỗn hợp, nghiệm thu và thu nợ theo Vendor từ tiền đã xác minh', async () => {
+    const vendorPolicy = {
+      expectedVersion: 0, receiptDepositMinBps: 3000,
+      partialCreditEnabled: true, partialMinUpfrontBps: 2000, partialMaxTermDays: 15,
+      fullCreditEnabled: false,
+    };
+    await api().put('/api/v1/vendor/payment-policy').set(bearer(vendorToken))
+      .send({ ...vendorPolicy, depositOnReceiptRequired: false }).expect(422);
+    await api().put('/api/v1/vendor/payment-policy').set(bearer(vendorToken)).send(vendorPolicy).expect(200);
+    const overridePath = `/api/v1/vendor/products/${stockA}/payment-policy`;
+    await api().put(overridePath).set(bearer(vendorToken))
+      .send({ expectedVersion: 0, inheritanceMode: 'OVERRIDE', fullCreditEnabled: true }).expect(422);
+    await api().put(overridePath).set(bearer(vendorToken))
+      .send({ expectedVersion: 0, inheritanceMode: 'OVERRIDE', receiptDepositMinBps: 4500 }).expect(200);
+
+    await cart.clearCart(buyerId);
+    await cart.addToCart(buyerId, { productId: stockA, quantity: 2 });
+    await cart.addToCart(buyerId, { productId: stockB, quantity: 2 });
+    const preview = await checkout.preview(buyerId, { deliveryAddress: ADDRESS });
+    const quote = preview.quotes[0];
+    const paymentOptions = () => api().post('/api/v1/buyer/checkout/payment-options')
+      .set(bearer(buyerToken)).send({ checkoutQuoteId: quote.id }).expect(200);
+    const initial = (await paymentOptions()).body.data.vendorGroups.find((group: any) => group.vendorId === vendorAId);
+    expect(initial.options.find((option: any) => option.mode === 'DEPOSIT_ON_RECEIPT'))
+      .toMatchObject({ supported: true, eligible: false, blockedReasons: ['CREDIT_NOT_APPROVED'] });
+
+    const application = (await api().post('/api/v1/buyer/credit-applications').set(bearer(buyerToken))
+      .send({ vendorId: vendorAId, requestedLimitVnd: 80_000, purpose: 'E2E', verificationRef: 'E2E-DEBT' })
+      .expect(201)).body.data;
+    const approvePath = (role: string) => `/api/v1/${role}/credit-applications/${application.id}/approve`;
+    const approval = {
+      version: application.version, creditLimitVnd: 80_000, minUpfrontBps: 2500,
+      depositOnReceiptAllowed: true, minReceiptDepositBps: 4000, partialCreditAllowed: true,
+      fullCreditAllowed: false, termDays: 7, effectiveFrom: new Date(Date.now() - 1000).toISOString(),
+      overdueBlock: true, graceMinutes: 0,
+    };
+    await api().post(approvePath('admin')).set(bearer(adminToken)).send(approval).expect(404);
+    await api().post(approvePath('vendor')).set(bearer(vendorBToken)).send(approval).expect(403);
+    const approved = (await api().post(approvePath('vendor')).set(bearer(vendorToken)).send(approval).expect(201)).body.data;
+    await api().post('/api/v1/buyer/credit-account/accept').set(bearer(buyerToken))
+      .send({ vendorId: vendorAId, policyVersionId: approved.policy.id, version: approved.account.version, accepted: true }).expect(200);
+
+    const selections = async (rate: number) => {
+      const groups = (await paymentOptions()).body.data.vendorGroups;
+      const buyerGroup = groups.find((group: any) => group.vendorId === vendorAId);
+      expect(buyerGroup.options.find((option: any) => option.mode === 'DEPOSIT_ON_RECEIPT'))
+        .toMatchObject({ eligible: true, minUpfrontBps: rate, effectiveTermDays: 0 });
+      expect(buyerGroup.options.find((option: any) => option.mode === 'PARTIAL_CREDIT'))
+        .toMatchObject({ eligible: true, minUpfrontBps: 2500, effectiveTermDays: 7 });
+      return groups.map((group: any) => {
+        const mode = group.vendorId === vendorAId ? 'DEPOSIT_ON_RECEIPT' : 'FULL_PAYMENT';
+        const option = group.options.find((candidate: any) => candidate.mode === mode);
+        return {
+          vendorGroupId: group.vendorGroupId, paymentMode: mode, upfrontBps: option.defaultUpfrontBps,
+          ...(option.policyVersionId ? { policyVersionId: option.policyVersionId } : {}),
+          policyFingerprint: option.policyFingerprint,
+        };
+      });
+    };
+    const oldSelection = await selections(4500);
+    await api().put(overridePath).set(bearer(vendorToken))
+      .send({ expectedVersion: 1, inheritanceMode: 'OVERRIDE', receiptDepositMinBps: 5000 }).expect(200);
+    const confirm = (vendorSelections: unknown) => api().post('/api/v1/orders').set(bearer(buyerToken))
+      .set('Idempotency-Key', randomUUID()).send({ checkoutQuoteId: quote.id, vendorSelections });
+    expect((await confirm(oldSelection).expect(409)).body.error.code).toBe('POLICY_CHANGED');
+    expect(await prisma.creditReservation.count({ where: { accountId: approved.account.id } })).toBe(0);
+    const order = (await confirm(await selections(5000)).expect(201)).body.data;
+    const subOrder = order.vendorOrders.find((candidate: any) => candidate.vendorId === vendorAId);
+    expect(order.requiredUpfrontTotalVnd).toBe(110_000 + order.shippingFeeVnd);
+    expect(subOrder.creditAmountVnd).toBe(50_000);
+    const attempt = (await initiate(order.id).expect(201)).body.data;
+    await resolve(attempt.attemptId, 'SUCCESS').expect(201);
+    expect(await prisma.receivable.count({ where: { vendorOrderId: subOrder.id } })).toBe(0);
+    expect(await prisma.payable.count({ where: { vendorOrderId: subOrder.id } })).toBe(0);
+    expect(await prisma.collectionLot.findFirst({ where: { vendorOrderId: subOrder.id } }))
+      .toMatchObject({ status: 'PENDING_ELIGIBILITY', goodsReceivedVnd: 50_000n });
+
+    const concurrentRequests = [];
+    for (let index = 0; index < 2; index++) {
+      await cart.clearCart(buyerId);
+      await cart.addToCart(buyerId, { productId: stockA, quantity: 1 });
+      const nextQuote = (await checkout.preview(buyerId, { deliveryAddress: ADDRESS })).quotes[0];
+      const nextGroup = (await api().post('/api/v1/buyer/checkout/payment-options').set(bearer(buyerToken))
+        .send({ checkoutQuoteId: nextQuote.id }).expect(200)).body.data.vendorGroups[0];
+      const deposit = nextGroup.options.find((option: any) => option.mode === 'DEPOSIT_ON_RECEIPT');
+      concurrentRequests.push({
+        checkoutQuoteId: nextQuote.id,
+        vendorSelections: [{
+          vendorGroupId: nextGroup.vendorGroupId, paymentMode: 'DEPOSIT_ON_RECEIPT',
+          upfrontBps: 5000, policyVersionId: deposit.policyVersionId, policyFingerprint: deposit.policyFingerprint,
+        }],
+      });
+    }
+    const concurrentOrders = await Promise.all(concurrentRequests.map((payload) =>
+      api().post('/api/v1/orders').set(bearer(buyerToken)).set('Idempotency-Key', randomUUID()).send(payload)));
+    expect(concurrentOrders.map((response) => response.status).sort()).toEqual([201, 409]);
+    expect(concurrentOrders.find((response) => response.status === 409)?.body.error.code).toBe('CREDIT_LIMIT_EXCEEDED');
+
+    for (const action of ['prepare', 'ready-to-ship', 'ship', 'deliver']) {
+      await api().post(`/api/v1/vendor/orders/${subOrder.id}/${action}`).set(bearer(vendorToken))
+        .expect((response) => expect(response.status).toBeLessThan(300));
+    }
+    await api().post(`/api/v1/orders/vendor-orders/${subOrder.id}/accept`).set(bearer(buyerToken))
+      .expect((response) => expect(response.status).toBeLessThan(300));
+    const ar = await prisma.receivable.findFirstOrThrow({ where: { vendorOrderId: subOrder.id } });
+    expect(ar).toMatchObject({ creditorVendorId: vendorAId, outstandingAmountVnd: 50_000n, dueAt: ar.recognizedAt });
+    const sp = () => prisma.payable.aggregate({ where: { vendorOrderId: subOrder.id }, _sum: { originalAmountVnd: true } });
+    expect((await sp())._sum.originalAmountVnd).toBe(47_500n);
+
+    const repayment = { vendorId: vendorAId, purpose: 'RECEIPT_BALANCE', strategy: 'SELECTED', amountVnd: 20_000, receivableIds: [ar.id] };
+    const previewDebt = (payload: unknown) => api().post('/api/v1/buyer/debt-payments/preview').set(bearer(buyerToken)).send(payload as object);
+    expect((await previewDebt({ ...repayment, vendorId: vendorBId }).expect(422)).body.error.code)
+      .toBe('CROSS_VENDOR_REPAYMENT_UNSUPPORTED');
+    const plan = (await previewDebt(repayment).expect(201)).body.data;
+    const submit = (key: string, quoteVersion: string) => api().post('/api/v1/buyer/debt-payments')
+      .set(bearer(buyerToken)).set('Idempotency-Key', key).send({ ...repayment, quoteVersion, provider: 'MOCK' });
+    const key = randomUUID();
+    const debtPayment = (await submit(key, plan.quoteVersion).expect(201)).body.data;
+    expect((await submit(key, plan.quoteVersion).expect(201)).body.data.id).toBe(debtPayment.id);
+    expect((await submit(randomUUID(), plan.quoteVersion).expect(409)).body.error.code).toBe('SNAPSHOT_CHANGED');
+    expect((await sp())._sum.originalAmountVnd).toBe(47_500n);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await api().post(`/api/v1/dev/mock-debt-payments/${debtPayment.id}/resolve`).set(bearer(buyerToken))
+        .send({ outcome: 'SUCCEEDED' }).expect(201);
+    }
+    expect((await prisma.receivable.findUniqueOrThrow({ where: { id: ar.id } })).outstandingAmountVnd).toBe(30_000n);
+    expect((await sp())._sum.originalAmountVnd).toBe(66_500n);
+    await api().post(`/api/v1/dev/mock-debt-payments/${debtPayment.id}/resolve`).set(bearer(buyerToken))
+      .send({ outcome: 'REVERSED' }).expect(201);
+    expect((await prisma.receivable.findUniqueOrThrow({ where: { id: ar.id } })).outstandingAmountVnd).toBe(50_000n);
+    expect(await prisma.collectionLot.findFirst({ where: { debtPaymentId: debtPayment.id } }))
+      .toMatchObject({ status: 'REVERSED' });
+    expect((await prisma.payable.aggregate({
+      where: { vendorOrderId: subOrder.id }, _sum: { outstandingAmountVnd: true },
+    }))._sum.outstandingAmountVnd).toBe(47_500n);
+
+    const date = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+    const settlement = (await api().post('/api/v1/admin/settlements').set(bearer(adminToken))
+      .send({ vendorId: vendorAId, periodStart: date(-1), periodEnd: date(1) }).expect(201)).body.data;
+    const settlementPath = `/api/v1/admin/settlements/${settlement.id}`;
+    const calculated = (await api().post(`${settlementPath}/calculate`).set(bearer(adminToken))
+      .send({ revision: settlement.revision }).expect(201)).body.data;
+    expect(calculated.netPayableVnd).toBe(47_500);
+    await api().post(`/api/v1/vendor/settlements/${settlement.id}/confirm`).set(bearer(vendorToken))
+      .send({ revision: calculated.revision }).expect(201);
+    const finalized = (await api().post(`${settlementPath}/finalize`).set(bearer(adminToken))
+      .send({ revision: calculated.revision }).expect(201)).body.data;
+    await api().post('/api/v1/vendor/bank-accounts').set(bearer(vendorToken))
+      .send({ bankName: 'Sandbox', accountNumber: '00123456', accountHolder: 'Vendor E2E', isDefault: true }).expect(201);
+    const payout = (amountVnd: number) => api().post(`${settlementPath}/payout`).set(bearer(adminToken))
+      .set('Idempotency-Key', randomUUID()).send({ revision: finalized.revision, amountVnd });
+    await payout(47_501).expect(409);
+    const transfer = (await payout(47_500).expect(202)).body.data;
+    await api().post(`/api/v1/dev/mock-debt-payments/payouts/${transfer.id}/resolve`).set(bearer(adminToken))
+      .send({ outcome: 'SUCCEEDED', version: transfer.version }).expect(201);
+    expect((await prisma.receivable.findUniqueOrThrow({ where: { id: ar.id } })).outstandingAmountVnd).toBe(50_000n);
   });
 
   describe('12.1 khởi tạo thanh toán', () => {
@@ -635,8 +818,8 @@ suite('Module 6 payments (PostgreSQL E2E)', () => {
       expect(serialized).not.toMatch(/passwordHash|idempotencyKey|metadata|buyerId/);
     });
 
-    it('[47] Không có COD và không thể chọn phương thức tùy ý', () => {
-      expect(Object.keys(PaymentProviderCode)).toEqual(['MOCK']);
+    it('[47] Không có phương thức thu tiền mặt khi nhận hàng', () => {
+      expect(Object.keys(PaymentProviderCode)).not.toContain('COD');
     });
 
     it('Tham số không phải UUID trả 400 thay vì lỗi hệ thống', async () => {

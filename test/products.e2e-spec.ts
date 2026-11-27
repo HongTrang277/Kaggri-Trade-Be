@@ -30,6 +30,11 @@ suite('Products and inventory (PostgreSQL E2E)', () => {
     adminToken = (await request(app.getHttpServer()).post('/api/v1/auth/login').send({ email: adminEmail, password })).body.data.accessToken; vendorToken = (await request(app.getHttpServer()).post('/api/v1/auth/login').send({ email: vendorEmail, password })).body.data.accessToken;
   });
   afterAll(async () => {
+    if (prisma) {
+      const vendor = await prisma.user.findUnique({ where: { email: vendorEmail }, select: { id: true } });
+      if (vendor) await prisma.debtAuditEvent.deleteMany({ where: { actorUserId: vendor.id } });
+      await prisma.salesPaymentPolicyVersion.deleteMany({ where: { vendor: { user: { email: vendorEmail } } } });
+    }
     if (prisma) { await prisma.inventoryAdjustment.deleteMany(); await prisma.productReview.deleteMany(); await prisma.productImage.deleteMany(); await prisma.productInventory.deleteMany(); await prisma.product.updateMany({ data: { publishedRevisionId: null } }); await prisma.productRevision.deleteMany(); await prisma.product.deleteMany(); await prisma.category.deleteMany({ where: { slug: `e2e-vegetables-${suffix}` } }); await prisma.vendorAgreement.deleteMany({ where: { agreementNumber: `E2E-P-${suffix}` } }); await prisma.agreementTemplate.deleteMany({ where: { version: `e2e-product-${suffix}` } }); await prisma.vendorApplication.deleteMany({ where: { vendor: { user: { email: vendorEmail } } } }); await prisma.user.deleteMany({ where: { email: { in: [vendorEmail, adminEmail] } } }); } if (app) await app.close();
   });
   it('draft → stock → approval → catalog → approved price revision', async () => {
@@ -43,6 +48,10 @@ suite('Products and inventory (PostgreSQL E2E)', () => {
     const pending = (await request(app.getHttpServer()).post(`/api/v1/vendor/products/${product.id}/submit`).set('Authorization', `Bearer ${vendorToken}`).expect(201)).body.data;
     await request(app.getHttpServer()).patch(`/api/v1/vendor/products/${product.id}`).set('Authorization', `Bearer ${vendorToken}`).send({ unitPriceVnd: 1 }).expect(409);
     expect((await request(app.getHttpServer()).get('/api/v1/products').expect(200)).body.data.items).toHaveLength(0);
+    await request(app.getHttpServer()).post(`/api/v1/admin/products/${product.id}/decision`).set('Authorization', `Bearer ${adminToken}`).send({ revisionId: pending.id, decision: 'APPROVE' }).expect(409);
+    await request(app.getHttpServer()).put('/api/v1/vendor/payment-policy').set('Authorization', `Bearer ${vendorToken}`).send({
+      expectedVersion: 0, receiptDepositMinBps: 3000, partialCreditEnabled: false, fullCreditEnabled: false,
+    }).expect(200);
     await request(app.getHttpServer()).post(`/api/v1/admin/products/${product.id}/decision`).set('Authorization', `Bearer ${adminToken}`).send({ revisionId: pending.id, decision: 'APPROVE' }).expect(201);
     await request(app.getHttpServer()).get(`/api/v1/products/${product.id}/images/${image.id}`).expect(200).expect('Content-Type', /image\/png/);
     let catalog = (await request(app.getHttpServer()).get('/api/v1/products').expect(200)).body.data.items; expect(catalog[0].unitPriceVnd).toBe(32000); expect(Number(catalog[0].inventory.availableQuantity)).toBe(100);
@@ -65,6 +74,10 @@ suite('Products and inventory (PostgreSQL E2E)', () => {
     expect(decisions.map(r => r.status).sort()).toEqual([201, 409]);
     await request(app.getHttpServer()).patch(`/api/v1/vendor/products/${product.id}`).set('Authorization', `Bearer ${vendorToken}`).send({ grade: 'B' }).expect(200);
     await request(app.getHttpServer()).get(`/api/v1/products/${product.slug}`).expect(200).then(r => expect(r.body.data.unitPriceVnd).toBe(39000));
+    const detail = await request(app.getHttpServer()).get(`/api/v1/products/${product.slug}`).expect(200);
+    expect(detail.body.data.publicPaymentPolicy).toMatchObject({
+      supportedModes: ['FULL_PAYMENT', 'DEPOSIT_ON_RECEIPT'], receiptDepositMinBps: 3000, requiresCreditApproval: true,
+    });
     expect(JSON.stringify(catalog[0].vendor)).not.toMatch(/email|phone|representative|businessAddress/);
     await request(app.getHttpServer()).get('/api/v1/products?minPrice=40000').expect(200).then(r => expect(r.body.data.items).toHaveLength(0));
     await request(app.getHttpServer()).get('/api/v1/products?availability=IN_STOCK&sort=priceAsc').expect(200).then(r => expect(r.body.data.items).toHaveLength(1));

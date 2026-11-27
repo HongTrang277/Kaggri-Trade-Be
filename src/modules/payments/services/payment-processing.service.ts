@@ -244,6 +244,7 @@ export class PaymentProcessingService implements OnModuleInit {
           : vendorOrder.totalVnd,
       })),
     });
+    await this.lifecycleHooks.notifyOrderPaymentCaptured(tx, payment.id, result.occurredAt);
     await recordPaymentAudit(tx, {
       paymentId: payment.id,
       attemptId: attempt.id,

@@ -8,7 +8,10 @@ const make = () => {
   const tx: any = { product: { create: vi.fn().mockResolvedValue({ id: 'p1' }), update: vi.fn() }, productRevision: { create: vi.fn().mockResolvedValue({ id: 'r1' }), findFirst: vi.fn(), updateMany: vi.fn(), findUniqueOrThrow: vi.fn() }, productInventory: { create: vi.fn().mockResolvedValue({ id: 'i1' }) }, productReview: { create: vi.fn() } };
   const prisma: any = { user: { findFirst: vi.fn().mockResolvedValue({ id: 'admin' }) }, vendorProfile: { findUnique: vi.fn().mockResolvedValue({ id: 'v1' }) }, category: { findFirst: vi.fn().mockResolvedValue({ id: 'cat-1', isActive: true }) }, $transaction: vi.fn(async (arg: any) => typeof arg === 'function' ? arg(tx) : Promise.all(arg)) };
   const eligibility: any = { assertCanSell: vi.fn().mockResolvedValue(undefined) };
-  const service = new ProductsService(prisma, eligibility, { get: vi.fn() } as any, {} as any);
+  const service = new ProductsService(prisma, eligibility, { get: vi.fn() } as any, {} as any, {
+    getPublicProductPaymentPolicy: vi.fn().mockResolvedValue(undefined),
+    assertStorePolicyConfigured: vi.fn().mockResolvedValue(undefined),
+  } as any);
   return { service, prisma, tx, eligibility };
 };
 

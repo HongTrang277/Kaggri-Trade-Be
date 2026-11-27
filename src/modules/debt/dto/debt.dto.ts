@@ -424,6 +424,10 @@ export class DebtPaginationQueryDto {
 }
 
 export class BuyerDebtQueryDto extends DebtPaginationQueryDto {
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  vendorId?: string;
   @ApiPropertyOptional({ enum: ['NOT_DUE', 'DUE_TODAY', 'OVERDUE', 'SETTLED'] })
   @IsOptional()
   @IsIn(['NOT_DUE', 'DUE_TODAY', 'OVERDUE', 'SETTLED'])
@@ -444,10 +448,6 @@ export class BuyerDebtQueryDto extends DebtPaginationQueryDto {
   @IsUUID()
   vendorOrderId?: string;
 
-  @ApiPropertyOptional({ format: 'uuid', description: 'Lọc theo nhà cung cấp chủ nợ (creditorVendorId)' })
-  @IsOptional()
-  @IsUUID()
-  vendorId?: string;
 }
 
 export class BuyerDebtPaymentQueryDto extends DebtPaginationQueryDto {
@@ -586,10 +586,6 @@ export class AdminPayableQueryDto extends VendorPayableQueryDto {
   @IsUUID()
   vendorOrderId?: string;
 
-  @ApiPropertyOptional({ format: 'uuid', description: 'Lọc theo nhà cung cấp chủ nợ (creditorVendorId)' })
-  @IsOptional()
-  @IsUUID()
-  vendorId?: string;
 }
 
 export class AdminExportDebtQueryDto {

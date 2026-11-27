@@ -472,15 +472,9 @@ export class AdminVendorPaymentPolicyQueryDto {
 }
 
 export class CheckoutVendorSelectionDto {
-  @ApiPropertyOptional({ description: 'ID nhóm đơn theo Vendor trong CheckoutQuote' })
-  @IsOptional()
+  @ApiProperty({ description: 'ID nhóm đơn theo Vendor trong CheckoutQuote' })
   @IsUUID()
-  vendorGroupId?: string;
-
-  @ApiPropertyOptional({ description: 'ID nhà cung cấp (VendorProfile)' })
-  @IsOptional()
-  @IsUUID()
-  vendorId?: string;
+  vendorGroupId!: string;
 
   @ApiProperty({ enum: DebtPaymentMode, description: 'Hình thức thanh toán cho nhóm đơn của nhà cung cấp này' })
   @IsEnum(DebtPaymentMode)
@@ -498,8 +492,9 @@ export class CheckoutVendorSelectionDto {
   @IsUUID()
   policyVersionId?: string;
 
-  @ApiPropertyOptional({ description: 'Dấu vân tay SHA-256 của chính sách bán hàng' })
-  @IsOptional()
+  @ApiProperty({ description: 'Dấu vân tay SHA-256 của phương thức thanh toán' })
   @IsString()
-  policyFingerprint?: string;
+  @MinLength(64)
+  @MaxLength(64)
+  policyFingerprint!: string;
 }

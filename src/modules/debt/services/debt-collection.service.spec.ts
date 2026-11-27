@@ -8,6 +8,7 @@ import {
   DebtPaymentStatus,
   DebtRecordStatus,
 } from '../../../generated/prisma/enums.js';
+import type { DebtCollectionLotService } from './debt-collection-lot.service.js';
 import { DebtCollectionService } from './debt-collection.service.js';
 import { DebtLedgerService } from './debt-ledger.service.js';
 
@@ -15,6 +16,7 @@ vi.mock('../../debt-core/debt-lock.js', () => ({
   lockCreditBudget: vi.fn().mockResolvedValue(undefined),
   lockCreditAccounts: vi.fn().mockResolvedValue(undefined),
   lockReceivables: vi.fn().mockResolvedValue(undefined),
+  lockVendorOrders: vi.fn().mockResolvedValue(undefined),
 }));
 
 describe('DebtCollectionService', () => {
@@ -25,6 +27,7 @@ describe('DebtCollectionService', () => {
   const ar1 = {
     id: 'ar-1',
     buyerId: 'buyer-1',
+    creditorVendorId: 'vendor-1',
     vendorOrderId: 'vo-1',
     acceptanceRef: 'acc-1',
     policyVersionId: 'pol-1',
@@ -69,7 +72,10 @@ describe('DebtCollectionService', () => {
       $transaction: vi.fn(),
     };
 
-    service = new DebtCollectionService(prisma, ledger);
+    service = new DebtCollectionService(prisma, ledger, {
+      recordVerifiedCollectionLot: vi.fn(),
+      flagReversedPaymentLots: vi.fn(),
+    } as unknown as DebtCollectionLotService);
   });
 
   it('previews AUTO strategy ordered by dueAt ASC and subtracts PENDING allocations', async () => {
@@ -79,6 +85,7 @@ describe('DebtCollectionService', () => {
 
     const preview = await service.previewCollection('buyer-1', {
       purpose: DebtPaymentPurpose.DEBT_COLLECTION,
+      vendorId: 'vendor-1',
       strategy: DebtCollectionStrategy.AUTO,
       amountVnd: 5_000_000,
     });
@@ -96,6 +103,7 @@ describe('DebtCollectionService', () => {
     await expect(
       service.previewCollection('buyer-1', {
         purpose: DebtPaymentPurpose.RECEIPT_BALANCE,
+        vendorId: 'vendor-1',
         strategy: DebtCollectionStrategy.SELECTED,
         amountVnd: 1_000_000,
         receivableIds: ['ar-1'],
@@ -105,7 +113,10 @@ describe('DebtCollectionService', () => {
 
   it('creates PENDING DebtPayment idempotently and rejects conflicting payload with same key', async () => {
     const tx: any = {
-      creditAccount: { findUnique: vi.fn().mockResolvedValue({ id: 'ca-1' }) },
+      creditAccount: {
+        findUnique: vi.fn().mockResolvedValue({ id: 'ca-1' }),
+        findMany: vi.fn().mockResolvedValue([{ id: 'ca-1' }]),
+      },
       receivable: { findMany: vi.fn().mockResolvedValue([ar1]) },
       debtPayment: {
         findUnique: vi.fn().mockResolvedValue(null),
@@ -127,6 +138,7 @@ describe('DebtCollectionService', () => {
 
     const created = await service.createDebtPayment('buyer-1', 'key-1', {
       purpose: DebtPaymentPurpose.DEBT_COLLECTION,
+      vendorId: 'vendor-1',
       strategy: DebtCollectionStrategy.SELECTED,
       amountVnd: 3_000_000,
       receivableIds: ['ar-1'],
@@ -146,6 +158,7 @@ describe('DebtCollectionService', () => {
     await expect(
       service.createDebtPayment('buyer-1', 'key-1', {
         purpose: DebtPaymentPurpose.DEBT_COLLECTION,
+        vendorId: 'vendor-1',
         strategy: DebtCollectionStrategy.SELECTED,
         amountVnd: 4_000_000,
         receivableIds: ['ar-1'],
@@ -158,6 +171,7 @@ describe('DebtCollectionService', () => {
       id: 'dp-1',
       buyerId: 'buyer-1',
       purpose: DebtPaymentPurpose.DEBT_COLLECTION,
+      vendorId: 'vendor-1',
       strategy: DebtCollectionStrategy.SELECTED,
       provider: 'MOCK',
       providerReference: 'REF-1',
@@ -186,8 +200,12 @@ describe('DebtCollectionService', () => {
           Promise.resolve({ ...basePayment, ...data }),
         ),
       },
-      creditAccount: { findUnique: vi.fn().mockResolvedValue({ id: 'ca-1' }) },
+      creditAccount: {
+        findUnique: vi.fn().mockResolvedValue({ id: 'ca-1' }),
+        findMany: vi.fn().mockResolvedValue([{ id: 'ca-1' }]),
+      },
       receivable: {
+        findMany: vi.fn().mockResolvedValue([ar1]),
         findUniqueOrThrow: vi.fn().mockResolvedValue({ ...ar1 }),
         update: vi.fn().mockResolvedValue({}),
       },
@@ -219,8 +237,12 @@ describe('DebtCollectionService', () => {
           Promise.resolve({ ...basePayment, ...data }),
         ),
       },
-      creditAccount: { findUnique: vi.fn().mockResolvedValue({ id: 'ca-1' }) },
+      creditAccount: {
+        findUnique: vi.fn().mockResolvedValue({ id: 'ca-1' }),
+        findMany: vi.fn().mockResolvedValue([{ id: 'ca-1' }]),
+      },
       debtAuditEvent: { create: vi.fn().mockResolvedValue({}) },
+      receivable: { findMany: vi.fn().mockResolvedValue([ar1]) },
     };
     prisma.$transaction.mockImplementationOnce(async (cb: any) => cb(txUnk));
 
@@ -246,9 +268,12 @@ describe('DebtCollectionService', () => {
           Promise.resolve({ ...succeededPayment, ...data }),
         ),
       },
-      creditAccount: { findUnique: vi.fn().mockResolvedValue({ id: 'ca-1' }) },
+      creditAccount: {
+        findUnique: vi.fn().mockResolvedValue({ id: 'ca-1' }),
+        findMany: vi.fn().mockResolvedValue([{ id: 'ca-1' }]),
+      },
       debtLedgerEntry: { findUnique: vi.fn().mockResolvedValue({ id: 'le-orig' }) },
-      receivable: { update: vi.fn().mockResolvedValue({}) },
+      receivable: { findMany: vi.fn().mockResolvedValue([ar1]), update: vi.fn().mockResolvedValue({}) },
       debtPaymentAllocation: { update: vi.fn().mockResolvedValue({}) },
       debtAuditEvent: { create: vi.fn().mockResolvedValue({}) },
       debtOutboxEvent: { create: vi.fn().mockResolvedValue({}) },

@@ -188,28 +188,28 @@ export class VendorOrdersService {
         if (parentPaymentMode !== DebtPaymentMode.FULL_PAYMENT && this.creditReservation) {
           const allSiblings = await tx.vendorOrder.findMany({
             where: { parentOrderId: vo.parentOrderId },
-            select: { id: true, merchandiseSubtotalVnd: true, paymentTermsSnapshot: true },
+            select: {
+              id: true, vendorId: true, paymentMode: true, policyVersionId: true,
+              merchandiseSubtotalVnd: true, creditAmountVnd: true, paymentTermsSnapshot: true,
+            },
           });
-          const firstSnapshot = allSiblings[0]?.paymentTermsSnapshot as
-            | { upfrontBps?: number }
-            | null
-            | undefined;
 
           await this.creditReservation.reserveForOrder(tx, {
             buyerId: vo.parentOrder.buyerId,
             checkoutAttemptId: `preorder-${vo.parentOrderId}`,
-            paymentMode: parentPaymentMode,
-            ...(firstSnapshot?.upfrontBps !== undefined
-              ? { upfrontBps: firstSnapshot.upfrontBps }
-              : {}),
-            ...(vo.parentOrder.policyVersionId
-              ? { policyVersionId: vo.parentOrder.policyVersionId }
-              : {}),
             expiresAt: paymentExpiresAt,
-            vendorOrders: allSiblings.map((s) => ({
-              vendorOrderId: s.id,
-              goodsAmountVnd: Number(s.merchandiseSubtotalVnd),
-            })),
+            vendorOrders: allSiblings.map((s) => {
+              const snapshot = s.paymentTermsSnapshot as { upfrontBps?: number } | null;
+              return {
+                vendorOrderId: s.id,
+                vendorId: s.vendorId,
+                goodsAmountVnd: Number(s.merchandiseSubtotalVnd),
+                paymentMode: s.paymentMode,
+                policyVersionId: s.policyVersionId ?? vo.parentOrder.policyVersionId,
+                creditAmountVnd: Number(s.creditAmountVnd),
+                ...(snapshot?.upfrontBps !== undefined ? { upfrontBps: snapshot.upfrontBps } : {}),
+              };
+            }),
           });
 
           if (noUpfrontDue) {

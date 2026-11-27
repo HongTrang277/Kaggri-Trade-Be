@@ -15,6 +15,7 @@ import {
 } from '../../../generated/prisma/enums.js';
 import type { PrismaTransactionClient } from '../../cart/contracts/checkout-quote.contract.js';
 import { computeVietnamDueAt } from '../../debt-core/debt-allocation.util.js';
+import { lockPayables } from '../../debt-core/debt-lock.js';
 import {
   enqueueDebtOutbox,
   maxBigInt,
@@ -62,6 +63,76 @@ export class DebtCollectionLotService {
     private readonly ledger: DebtLedgerService,
     private readonly config: ConfigService,
   ) {}
+
+  async recordOrderPaymentLots(tx: PrismaTransactionClient, paymentId: string, receivedAt: Date): Promise<void> {
+    const allocations = await tx.paymentAllocation.findMany({
+      where: { paymentId, merchandiseAmountVnd: { gt: 0n } },
+      include: { vendorOrder: { select: { vendorId: true, parentOrder: { select: { buyerId: true } } } } },
+    });
+    for (const allocation of allocations) {
+      await this.recordVerifiedCollectionLot(tx, {
+        paymentAllocationId: allocation.id,
+        paymentId,
+        vendorOrderId: allocation.vendorOrderId,
+        vendorId: allocation.vendorOrder.vendorId,
+        buyerId: allocation.vendorOrder.parentOrder.buyerId,
+        goodsReceivedVnd: allocation.merchandiseAmountVnd,
+        receivedAt,
+        verifiedSourceRef: `payment:${paymentId}:alloc:${allocation.id}`,
+      });
+    }
+  }
+
+  async flagReversedPaymentLots(tx: PrismaTransactionClient, debtPaymentId: string, occurredAt: Date): Promise<void> {
+    const lots = await tx.collectionLot.findMany({ where: { debtPaymentId }, include: { payable: true } });
+    await lockPayables(tx, lots.flatMap((lot) => lot.payable ? [lot.payable.id] : []));
+    for (const lot of lots) {
+      await tx.collectionLot.update({
+        where: { id: lot.id },
+        data: { status: CollectionLotStatus.REVERSED, version: { increment: 1 } },
+      });
+      await this.appendCollectionLedger(tx, {
+        lotId: lot.id,
+        entryType: CollectionLedgerEntryType.REVERSED,
+        amountVnd: lot.goodsReceivedVnd,
+        component: 'GROSS',
+        sourceRef: debtPaymentId,
+        idempotencyKey: `lot_reverse:${lot.id}`,
+        occurredAt,
+      });
+      if (!lot.payable) continue;
+      const payable = await tx.payable.findUniqueOrThrow({ where: { id: lot.payable.id } });
+      const canReverseImmediately = payable.availableAmountVnd === payable.originalAmountVnd &&
+        payable.outstandingAmountVnd === payable.originalAmountVnd;
+      if (!canReverseImmediately) {
+        await enqueueDebtOutbox(tx, 'CollectionPayableReconciliationRequired', payable.id, {
+          payableId: payable.id,
+          lotId: lot.id,
+          debtPaymentId,
+        });
+        continue;
+      }
+      const reverseAmount = payable.outstandingAmountVnd;
+      if (reverseAmount === 0n) continue;
+      await tx.payable.update({
+        where: { id: payable.id },
+        data: { availableAmountVnd: 0n, outstandingAmountVnd: 0n, version: { increment: 1 } },
+      });
+      await this.ledger.appendEntry(tx, {
+        debtType: DebtType.AP,
+        payableId: payable.id,
+        entryType: DebtLedgerEntryType.AP_ADJUSTMENT_DECREASE,
+        signedAmountVnd: -reverseAmount,
+        fromBucket: DebtBucket.AVAILABLE,
+        movementAmountVnd: reverseAmount,
+        referenceType: 'DEBT_PAYMENT_REVERSAL',
+        referenceId: debtPaymentId,
+        idempotencyKey: `ap_reverse:lot:${lot.id}`,
+        effectiveAt: occurredAt,
+      });
+      await this.ledger.verifyObligationLedgerConsistency(tx, DebtType.AP, payable.id);
+    }
+  }
 
   async recordVerifiedCollectionLot(
     tx: PrismaTransactionClient,
@@ -124,10 +195,13 @@ export class DebtCollectionLotService {
       );
     }
 
-    const commissionRateBps =
-      params.commissionRateBps ?? this.readCommissionRateBps();
-    const commissionPolicyVersionId =
-      params.commissionPolicyVersionId ??
+    const firstLot = await tx.collectionLot.findFirst({
+      where: { vendorOrderId: vendorOrder.id },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { commissionRateBps: true, commissionPolicyVersionId: true },
+    });
+    const commissionRateBps = firstLot?.commissionRateBps ?? params.commissionRateBps ?? this.readCommissionRateBps();
+    const commissionPolicyVersionId = firstLot?.commissionPolicyVersionId ?? params.commissionPolicyVersionId ??
       (await this.resolveCommissionPolicyVersionId(tx, vendorOrder));
 
     const createdLot = await tx.collectionLot.create({
@@ -174,7 +248,7 @@ export class DebtCollectionLotService {
       where: {
         vendorOrderId: params.vendorOrderId,
         id: { not: createdLot.id },
-        status: { not: CollectionLotStatus.PENDING_ELIGIBILITY },
+        status: { notIn: [CollectionLotStatus.PENDING_ELIGIBILITY, CollectionLotStatus.REVERSED] },
       },
       select: { eligibleGrossVnd: true, commissionNetVnd: true },
     });
@@ -384,11 +458,8 @@ export class DebtCollectionLotService {
     }
 
     const cumulativeAfter = cumulativeBefore + eligibleGoodsDelta;
-    const cumulativeCommissionAfter = BigInt(
-      Math.round(
-        (Number(cumulativeAfter) * lot.commissionRateBps) / 10000,
-      ),
-    );
+    const cumulativeCommissionAfter =
+      (cumulativeAfter * BigInt(lot.commissionRateBps) + 5000n) / 10000n;
     const commissionDelta = cumulativeCommissionAfter - commissionBefore;
     const netVendorDelta = eligibleGoodsDelta - commissionDelta;
 
@@ -563,20 +634,24 @@ export class DebtCollectionLotService {
       snapshot &&
       typeof snapshot === 'object' &&
       'contractVersionId' in snapshot &&
-      typeof (snapshot as Record<string, unknown>).contractVersionId === 'string'
+      typeof snapshot.contractVersionId === 'string'
     ) {
-      return (snapshot as Record<string, string>).contractVersionId;
+      return snapshot.contractVersionId;
     }
 
     const activeAgreement = await tx.vendorAgreement.findFirst({
       where: {
         vendorId: vendorOrder.vendorId,
-        status: VendorAgreementStatus.ACTIVE,
+        status: VendorAgreementStatus.SIGNED,
+        AND: [
+          { OR: [{ effectiveFrom: null }, { effectiveFrom: { lte: new Date() } }] },
+          { OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: new Date() } }] },
+        ],
       },
       orderBy: { createdAt: 'desc' },
-      select: { id: true, agreementCode: true },
+      select: { id: true },
     });
 
-    return activeAgreement?.agreementCode ?? activeAgreement?.id ?? 'CONTRACT-DEFAULT';
+    return activeAgreement?.id ?? 'CONTRACT-DEFAULT';
   }
 }

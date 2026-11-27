@@ -1,5 +1,6 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { SalesPaymentPolicyService } from '../debt-core/sales-payment-policy.service.js';
 import { randomBytes } from 'node:crypto';
 import { Prisma } from '../../generated/prisma/client.js';
 import { AccountStatus, ProductReviewDecision, ProductRevisionStatus, ProductVisibility, SaleUnit, VendorAgreementStatus, VendorApplicationStatus } from '../../generated/prisma/enums.js';
@@ -17,7 +18,7 @@ const indivisible: SaleUnit[] = [SaleUnit.BAG, SaleUnit.BOX, SaleUnit.BUNCH, Sal
 @Injectable()
 export class ProductsService {
   private readonly maxImageBytes: number;
-  constructor(private readonly prisma: PrismaService, private readonly eligibility: VendorEligibilityService, config: ConfigService, @Inject(FILE_STORAGE) private readonly storage: FileStorageService) {
+  constructor(private readonly prisma: PrismaService, private readonly eligibility: VendorEligibilityService, config: ConfigService, @Inject(FILE_STORAGE) private readonly storage: FileStorageService, private readonly paymentPolicies: SalesPaymentPolicyService) {
     this.maxImageBytes = Number(config.get<string>('MAX_PRODUCT_IMAGE_MB') ?? '5') * 1024 * 1024;
   }
 
@@ -154,6 +155,9 @@ export class ProductsService {
   async visibility(userId: string, id: string, visibility: ProductVisibility) {
     await this.eligibility.assertCanSell(userId); const product = await this.owned(userId, id);
     if (visibility === ProductVisibility.ACTIVE && !product.publishedRevisionId) this.fail(ErrorCode.INVALID_PRODUCT_TRANSITION, 'Only an approved product can be activated', HttpStatus.CONFLICT);
+    if (visibility === ProductVisibility.ACTIVE && product.visibility !== ProductVisibility.ACTIVE) {
+      await this.paymentPolicies.assertStorePolicyConfigured(product.vendorId);
+    }
     return this.prisma.product.update({ where: { id }, data: { visibility } });
   }
   async inventoryHistory(userId: string, id: string) { const p = await this.owned(userId, id); return this.prisma.inventoryAdjustment.findMany({ where: { inventoryId: p.inventory!.id }, orderBy: { createdAt: 'desc' } }); }
@@ -179,6 +183,7 @@ export class ProductsService {
       if (dto.decision === ProductReviewDecision.APPROVE) {
         const product = await tx.product.findUniqueOrThrow({ where: { id }, include: { vendor: true, inventory: true } });
         await this.eligibility.assertCanSell(product.vendor.userId);
+        if (!product.publishedRevisionId) await this.paymentPolicies.assertStorePolicyConfigured(product.vendorId, tx);
         await this.category(revision.categoryId, true);
         if (product.inventory && indivisible.includes(revision.saleUnit) && !product.inventory.onHandQuantity.isInteger()) this.fail(ErrorCode.INVALID_PRODUCT_DATA, 'Stock must be whole for the proposed sale unit', HttpStatus.CONFLICT);
       }
@@ -204,7 +209,14 @@ export class ProductsService {
     const [products, total] = await this.prisma.$transaction([this.prisma.product.findMany({ where, skip: (query.page - 1) * query.limit, take: query.limit, orderBy, include: this.publicInclude() }), this.prisma.product.count({ where })]);
     return { items: products.map(p => this.publicView(p)), pagination: { page: query.page, limit: query.limit, total, pages: Math.ceil(total / query.limit) } };
   }
-  async publicDetail(slug: string) { const p = await this.prisma.product.findFirst({ where: { slug, ...this.publicWhere() }, include: this.publicInclude() }); if (!p) this.notFound(); return this.publicView(p); }
+  async publicDetail(slug: string) {
+    const product = await this.prisma.product.findFirst({ where: { slug, ...this.publicWhere() }, include: this.publicInclude() });
+    if (!product) this.notFound();
+    return {
+      ...this.publicView(product),
+      publicPaymentPolicy: await this.paymentPolicies.getPublicProductPaymentPolicy(product.id),
+    };
+  }
   async publicImage(productId: string, imageId: string) {
     const p: any = await this.prisma.product.findFirst({ where: { id: productId, ...this.publicWhere() }, select: { publishedRevision: { select: { images: { where: { id: imageId } } } } } });
     const image = p?.publishedRevision?.images[0];
