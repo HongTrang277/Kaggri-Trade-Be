@@ -309,6 +309,7 @@ export class DebtCollectionService {
             await tx.receivable.update({
               where: { id: receivable.id },
               data: {
+                paidAmountVnd: { increment: applyAmount },
                 outstandingAmountVnd: newOutstanding,
                 recordStatus:
                   newOutstanding === 0n ? DebtRecordStatus.CLOSED : DebtRecordStatus.OPEN,
@@ -503,6 +504,7 @@ export class DebtCollectionService {
         await tx.receivable.update({
           where: { id: alloc.receivableId },
           data: {
+            paidAmountVnd: { decrement: alloc.amountVnd },
             outstandingAmountVnd: { increment: alloc.amountVnd },
             recordStatus: DebtRecordStatus.OPEN,
             version: { increment: 1 },
@@ -1275,6 +1277,7 @@ export class DebtCollectionService {
       policyVersionId: r.policyVersionId,
       paymentMode: r.paymentMode,
       originalAmountVnd: r.originalAmountVnd,
+      paidAmountVnd: r.paidAmountVnd,
       outstandingAmountVnd: r.outstandingAmountVnd,
       disputedAmountVnd: r.disputedAmountVnd,
       collectableAmountVnd,

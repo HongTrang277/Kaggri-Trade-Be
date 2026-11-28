@@ -1430,6 +1430,7 @@ model Receivable {
   policyVersionId   String                @db.Uuid
   paymentMode       DebtPaymentMode
   originalAmountVnd BigInt
+  paidAmountVnd     BigInt                @default(0)
   outstandingAmountVnd BigInt
   disputedAmountVnd BigInt                @default(0)
   recognizedAt      DateTime              @db.Timestamptz(3)
