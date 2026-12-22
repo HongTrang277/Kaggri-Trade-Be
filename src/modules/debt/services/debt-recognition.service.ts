@@ -16,7 +16,6 @@ import type { PrismaTransactionClient } from '../../cart/contracts/checkout-quot
 import { computeVietnamDueAt } from '../../debt-core/debt-allocation.util.js';
 import {
   lockCreditAccounts,
-  lockCreditBudget,
   lockVendorOrders,
 } from '../../debt-core/debt-lock.js';
 import { enqueueDebtOutbox, maxBigInt, recordDebtAudit } from '../debt.helpers.js';
@@ -45,7 +44,7 @@ export interface RecognizeOnDeliveryAcceptedResult {
 /**
  * Ghi nhận công nợ phải thu (AR) khi nghiệm thu giao hàng và thúc đẩy CollectionLot
  * đã thực thu sang Settlement Payable (SP). Không tạo SP từ phần tín dụng chưa thu tiền.
- * Tuân thủ thứ tự lock: credit_budgets -> credit_accounts -> vendor_orders -> credit_reservations.
+ * Khóa hạn mức theo cặp trước khi khóa VendorOrder và chuyển reservation thành AR.
  */
 @Injectable()
 export class DebtRecognitionService {
@@ -110,7 +109,6 @@ export class DebtRecognitionService {
             select: { id: true, activePolicyVersionId: true },
           });
 
-    await lockCreditBudget(tx);
     if (creditAccount) {
       await lockCreditAccounts(tx, [creditAccount.id]);
     }
@@ -266,10 +264,11 @@ export class DebtRecognitionService {
         );
       }
 
+      const termsSnapshot = vendorOrder.paymentTermsSnapshot as { termDays?: number } | null;
       const dueAt =
         vendorOrder.paymentMode === DebtPaymentMode.DEPOSIT_ON_RECEIPT
           ? input.acceptedAt
-          : computeVietnamDueAt(input.acceptedAt, policyVersion.termDays);
+          : computeVietnamDueAt(input.acceptedAt, termsSnapshot?.termDays ?? policyVersion.termDays);
 
       createdReceivable = await tx.receivable.create({
         data: {
@@ -350,7 +349,7 @@ export class DebtRecognitionService {
         where: { vendorOrderId: vendorOrder.id },
         include: {
           payment: {
-            select: { id: true, status: true, paidAt: true },
+            select: { id: true, paidAt: true },
           },
         },
         orderBy: { createdAt: 'asc' },
@@ -358,7 +357,7 @@ export class DebtRecognitionService {
 
       for (const alloc of paymentAllocations) {
         if (
-          alloc.payment?.status === PaymentStatus.SUCCEEDED &&
+          alloc.payment?.paidAt &&
           alloc.merchandiseAmountVnd > 0n
         ) {
           await this.collectionLots.recordVerifiedCollectionLot(tx, {

@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsInt, IsNotEmpty, IsOptional, IsUUID, Max, Min } from 'class-validator';
+import { Type } from 'class-transformer';
+import { ArrayNotEmpty, IsArray, IsEnum, IsInt, IsNotEmpty, IsOptional, IsUUID, Max, Min, ValidateNested } from 'class-validator';
 import { DebtPaymentMode } from '../../../generated/prisma/enums.js';
+import { CheckoutVendorSelectionDto } from '../../debt-core/dto/credit.dto.js';
 
 export class CreateOrderDto {
   @ApiProperty({
@@ -10,6 +12,14 @@ export class CreateOrderDto {
   @IsUUID('4')
   @IsNotEmpty()
   checkoutQuoteId!: string;
+
+  @ApiPropertyOptional({ type: [CheckoutVendorSelectionDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayNotEmpty()
+  @ValidateNested({ each: true })
+  @Type(() => CheckoutVendorSelectionDto)
+  vendorSelections?: CheckoutVendorSelectionDto[];
 
   @ApiPropertyOptional({
     enum: DebtPaymentMode,

@@ -370,4 +370,21 @@ describe('OrdersService', () => {
       service.cancelOrderByBuyer('b-1', 'po-1', { reason: 'Hủy sau khi trả tiền' }),
     ).rejects.toThrow('người mua không thể hủy trực tiếp');
   });
+
+  it('keeps the order open when the verified PayOS attempt changes before the order lock', async () => {
+    const { service, prisma } = makeService();
+    const tx = {
+      $queryRaw: vi.fn().mockResolvedValue([]),
+      parentOrder: {
+        findUnique: vi.fn().mockResolvedValue({ buyerId: 'b-1', status: ParentOrderStatus.PENDING_PAYMENT, paymentStatus: PaymentStatus.PENDING }),
+        update: vi.fn(),
+      },
+      paymentAttempt: { findFirst: vi.fn().mockResolvedValue(null) },
+    };
+    prisma.$transaction.mockImplementation((run: (db: typeof tx) => unknown) => run(tx));
+    await expect(service.cancelOrderByBuyer('b-1', 'po-1', undefined, {
+      attemptId: 'superseded', reference: '123', amountVnd: 2_000n,
+    })).rejects.toMatchObject({ code: 'INVALID_PAYMENT_TRANSITION' });
+    expect(tx.parentOrder.update).not.toHaveBeenCalled();
+  });
 });

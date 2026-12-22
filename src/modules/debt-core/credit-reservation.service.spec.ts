@@ -89,7 +89,7 @@ describe('CreditReservationService', () => {
     return { service, prisma, tx };
   };
 
-  it('reserveForOrder reserves across multiple vendor orders using allocateProportionalVnd', async () => {
+  it('reserveForOrder reserves each vendor order amount using its own upfront ratio', async () => {
     const { service, tx } = makeContext();
     tx.creditAccount.findUnique
       .mockResolvedValueOnce({ id: 'acc-1' })
@@ -109,8 +109,8 @@ describe('CreditReservationService', () => {
       policyVersionId: 'pol-1',
       expiresAt: new Date('2026-12-01T00:00:00Z'),
       vendorOrders: [
-        { vendorOrderId: 'vo-1', goodsAmountVnd: 6_000_000 },
-        { vendorOrderId: 'vo-2', goodsAmountVnd: 4_000_000 },
+        { vendorOrderId: 'vo-1', vendorId: 'vendor-1', goodsAmountVnd: 6_000_000 },
+        { vendorOrderId: 'vo-2', vendorId: 'vendor-1', goodsAmountVnd: 4_000_000 },
       ],
     });
 
@@ -171,12 +171,12 @@ describe('CreditReservationService', () => {
         paymentMode: DebtPaymentMode.DEPOSIT_ON_RECEIPT,
         upfrontBps: 3000,
         expiresAt: new Date('2026-12-01T00:00:00Z'),
-        vendorOrders: [{ vendorOrderId: 'vo-1', goodsAmountVnd: 10_000_000 }],
+        vendorOrders: [{ vendorOrderId: 'vo-1', vendorId: 'vendor-1', goodsAmountVnd: 10_000_000 }],
       }),
     ).rejects.toMatchObject({ code: ErrorCode.CREDIT_LIMIT_EXCEEDED });
   });
 
-  it('reserveForOrder throws PLATFORM_BUDGET_EXCEEDED when budget is enabled and exceeded', async () => {
+  it('reserveForOrder does not use the global budget to authorize vendor-funded credit', async () => {
     const { service, tx } = makeContext();
     tx.creditAccount.findUnique
       .mockResolvedValueOnce({ id: 'acc-1' })
@@ -204,9 +204,9 @@ describe('CreditReservationService', () => {
         paymentMode: DebtPaymentMode.DEPOSIT_ON_RECEIPT,
         upfrontBps: 3000,
         expiresAt: new Date('2026-12-01T00:00:00Z'),
-        vendorOrders: [{ vendorOrderId: 'vo-1', goodsAmountVnd: 10_000_000 }],
+        vendorOrders: [{ vendorOrderId: 'vo-1', vendorId: 'vendor-1', goodsAmountVnd: 10_000_000 }],
       }),
-    ).rejects.toMatchObject({ code: ErrorCode.PLATFORM_BUDGET_EXCEEDED });
+    ).resolves.toMatchObject({ requiredCreditVnd: 7_000_000 });
   });
 
   it('reserveForOrder throws OVERDUE_DEBT when overdueBlock is enabled and buyer has overdue AR', async () => {
@@ -231,7 +231,7 @@ describe('CreditReservationService', () => {
         checkoutAttemptId: 'att-1',
         paymentMode: DebtPaymentMode.FULL_CREDIT,
         expiresAt: new Date('2026-12-01T00:00:00Z'),
-        vendorOrders: [{ vendorOrderId: 'vo-1', goodsAmountVnd: 5_000_000 }],
+        vendorOrders: [{ vendorOrderId: 'vo-1', vendorId: 'vendor-1', goodsAmountVnd: 5_000_000 }],
       }),
     ).rejects.toMatchObject({ code: ErrorCode.OVERDUE_DEBT });
   });
@@ -254,7 +254,7 @@ describe('CreditReservationService', () => {
         checkoutAttemptId: 'att-1',
         paymentMode: DebtPaymentMode.FULL_CREDIT,
         expiresAt: new Date(),
-        vendorOrders: [{ vendorOrderId: 'vo-1', goodsAmountVnd: 5_000_000 }],
+        vendorOrders: [{ vendorOrderId: 'vo-1', vendorId: 'vendor-1', goodsAmountVnd: 5_000_000 }],
       }),
     ).rejects.toMatchObject({ code: ErrorCode.CREDIT_SUSPENDED });
 
@@ -274,7 +274,7 @@ describe('CreditReservationService', () => {
         checkoutAttemptId: 'att-1',
         paymentMode: DebtPaymentMode.FULL_CREDIT,
         expiresAt: new Date(),
-        vendorOrders: [{ vendorOrderId: 'vo-1', goodsAmountVnd: 5_000_000 }],
+        vendorOrders: [{ vendorOrderId: 'vo-1', vendorId: 'vendor-1', goodsAmountVnd: 5_000_000 }],
       }),
     ).rejects.toMatchObject({ code: ErrorCode.POLICY_NOT_ACCEPTED });
   });

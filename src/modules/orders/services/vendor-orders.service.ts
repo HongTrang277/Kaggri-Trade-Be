@@ -20,6 +20,11 @@ import { OrderPaymentLifecycleHooks } from '../contracts/order-payment-lifecycle
 import { InventoryReservationService } from './inventory-reservation.service.js';
 import { lockParentOrder } from './order-lock.js';
 
+const deliveryDetails = {
+  parentOrder: { select: { paymentStatus: true, deliveryAddressSnapshot: true } },
+  statusHistory: { where: { newStatus: 'SHIPPED' }, select: { reason: true }, take: 1 },
+};
+
 @Injectable()
 export class VendorOrdersService {
   constructor(
@@ -58,7 +63,7 @@ export class VendorOrdersService {
         take: limit,
         orderBy: { createdAt: 'desc' },
         include: {
-          vendor: { select: { id: true, displayName: true } },
+          vendor: { select: { id: true, displayName: true } }, ...deliveryDetails,
           items: true,
         },
       }),
@@ -82,7 +87,7 @@ export class VendorOrdersService {
     const order = await this.prisma.vendorOrder.findUnique({
       where: { id: vendorOrderId },
       include: {
-        vendor: { select: { id: true, displayName: true } },
+        vendor: { select: { id: true, displayName: true } }, ...deliveryDetails,
         items: true,
       },
     });
@@ -151,7 +156,7 @@ export class VendorOrdersService {
           vendorNote: dto.vendorNote ?? null,
         },
         include: {
-          vendor: { select: { id: true, displayName: true } },
+          vendor: { select: { id: true, displayName: true } }, ...deliveryDetails,
           items: true,
         },
       });
@@ -188,28 +193,28 @@ export class VendorOrdersService {
         if (parentPaymentMode !== DebtPaymentMode.FULL_PAYMENT && this.creditReservation) {
           const allSiblings = await tx.vendorOrder.findMany({
             where: { parentOrderId: vo.parentOrderId },
-            select: { id: true, merchandiseSubtotalVnd: true, paymentTermsSnapshot: true },
+            select: {
+              id: true, vendorId: true, paymentMode: true, policyVersionId: true,
+              merchandiseSubtotalVnd: true, creditAmountVnd: true, paymentTermsSnapshot: true,
+            },
           });
-          const firstSnapshot = allSiblings[0]?.paymentTermsSnapshot as
-            | { upfrontBps?: number }
-            | null
-            | undefined;
 
           await this.creditReservation.reserveForOrder(tx, {
             buyerId: vo.parentOrder.buyerId,
             checkoutAttemptId: `preorder-${vo.parentOrderId}`,
-            paymentMode: parentPaymentMode,
-            ...(firstSnapshot?.upfrontBps !== undefined
-              ? { upfrontBps: firstSnapshot.upfrontBps }
-              : {}),
-            ...(vo.parentOrder.policyVersionId
-              ? { policyVersionId: vo.parentOrder.policyVersionId }
-              : {}),
             expiresAt: paymentExpiresAt,
-            vendorOrders: allSiblings.map((s) => ({
-              vendorOrderId: s.id,
-              goodsAmountVnd: Number(s.merchandiseSubtotalVnd),
-            })),
+            vendorOrders: allSiblings.map((s) => {
+              const snapshot = s.paymentTermsSnapshot as { upfrontBps?: number } | null;
+              return {
+                vendorOrderId: s.id,
+                vendorId: s.vendorId,
+                goodsAmountVnd: Number(s.merchandiseSubtotalVnd),
+                paymentMode: s.paymentMode,
+                policyVersionId: s.policyVersionId ?? vo.parentOrder.policyVersionId,
+                creditAmountVnd: Number(s.creditAmountVnd),
+                ...(snapshot?.upfrontBps !== undefined ? { upfrontBps: snapshot.upfrontBps } : {}),
+              };
+            }),
           });
 
           if (noUpfrontDue) {
@@ -341,7 +346,7 @@ export class VendorOrdersService {
       const updatedVo = await tx.vendorOrder.findUniqueOrThrow({
         where: { id: vendorOrderId },
         include: {
-          vendor: { select: { id: true, displayName: true } },
+          vendor: { select: { id: true, displayName: true } }, ...deliveryDetails,
           items: true,
         },
       });
@@ -386,7 +391,7 @@ export class VendorOrdersService {
         where: { id: vendorOrderId },
         data: { status: VendorOrderStatus.PREPARING },
         include: {
-          vendor: { select: { id: true, displayName: true } },
+          vendor: { select: { id: true, displayName: true } }, ...deliveryDetails,
           items: true,
         },
       });
@@ -477,7 +482,7 @@ export class VendorOrdersService {
       const updatedVo = await tx.vendorOrder.findUniqueOrThrow({
         where: { id: vendorOrderId },
         include: {
-          vendor: { select: { id: true, displayName: true } },
+          vendor: { select: { id: true, displayName: true } }, ...deliveryDetails,
           items: true,
         },
       });
@@ -537,7 +542,7 @@ export class VendorOrdersService {
         where: { id: vendorOrderId },
         data: { status: VendorOrderStatus.READY_TO_SHIP },
         include: {
-          vendor: { select: { id: true, displayName: true } },
+          vendor: { select: { id: true, displayName: true } }, ...deliveryDetails,
           items: true,
         },
       });
@@ -575,7 +580,7 @@ export class VendorOrdersService {
   /**
    * Vendor bàn giao vận chuyển (READY_TO_SHIP -> SHIPPED).
    */
-  async shipOrder(vendorUserId: string, vendorOrderId: string): Promise<VendorOrderResponseDto> {
+  async shipOrder(vendorUserId: string, vendorOrderId: string, trackingCode?: string): Promise<VendorOrderResponseDto> {
     const vendor = await this.getVendorProfile(vendorUserId);
 
     return this.prisma.$transaction(async (tx) => {
@@ -599,7 +604,7 @@ export class VendorOrdersService {
       const updatedVo = await tx.vendorOrder.update({
         where: { id: vendorOrderId },
         data: { status: VendorOrderStatus.SHIPPED, shippedAt: now },
-        include: { vendor: { select: { id: true, displayName: true } }, items: true },
+        include: { vendor: { select: { id: true, displayName: true } }, ...deliveryDetails, items: true },
       });
 
       const siblings = await tx.vendorOrder.findMany({
@@ -627,11 +632,11 @@ export class VendorOrdersService {
           actorUserId: vendorUserId,
           previousStatus: vo.status,
           newStatus: VendorOrderStatus.SHIPPED,
-          reason: 'Nhà cung cấp đã bàn giao đơn hàng cho vận chuyển',
+          reason: trackingCode?.trim() ? `Mã vận đơn: ${trackingCode.trim()}` : 'Nhà cung cấp đã bàn giao đơn hàng cho vận chuyển',
         },
       });
 
-      return this.mapVendorOrder(updatedVo);
+      return { ...this.mapVendorOrder(updatedVo), trackingCode: trackingCode?.trim() || null };
     });
   }
 
@@ -669,7 +674,7 @@ export class VendorOrdersService {
           shippedAt: vo.shippedAt ?? now,
           deliveredAt: now,
         },
-        include: { vendor: { select: { id: true, displayName: true } }, items: true },
+        include: { vendor: { select: { id: true, displayName: true } }, ...deliveryDetails, items: true },
       });
 
       const siblings = await tx.vendorOrder.findMany({
@@ -780,7 +785,7 @@ export class VendorOrdersService {
           acceptanceRef,
         },
         include: {
-          vendor: { select: { id: true, displayName: true } },
+          vendor: { select: { id: true, displayName: true } }, ...deliveryDetails,
           items: true,
         },
       });
@@ -849,6 +854,10 @@ export class VendorOrdersService {
     return {
       id: vo.id,
       orderNumber: vo.orderNumber,
+      trackingCode: vo.statusHistory?.[0]?.reason?.match(/^Mã vận đơn: (.+)$/)?.[1] ?? null,
+      createdAt: vo.createdAt?.toISOString(),
+      paymentStatus: vo.parentOrder?.paymentStatus,
+      deliveryProvince: vo.parentOrder?.deliveryAddressSnapshot?.province,
       vendorId: vo.vendorId,
       vendorDisplayName: vo.vendor?.displayName || 'Nhà cung cấp',
       status: vo.status,

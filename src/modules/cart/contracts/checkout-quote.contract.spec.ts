@@ -164,4 +164,22 @@ describe('CheckoutQuoteContractService', () => {
       data: expect.objectContaining({ consumedAt: expect.any(Date) }),
     });
   });
+
+  it('captures preorder lead time on the validated item and its vendor group', async () => {
+    const { service, prisma } = makeService();
+    const preorderItem = { ...sampleQuote.items[0]!, availabilityAtPreview: CheckoutType.PREORDER };
+    prisma.checkoutQuote.findUnique.mockResolvedValue({
+      ...sampleQuote, checkoutType: CheckoutType.PREORDER, items: [preorderItem],
+      vendorGroups: [{ id: 'vg-1', vendorId: 'v-1', items: [preorderItem] }],
+    });
+    prisma.product.findUnique.mockResolvedValue({
+      id: 'p-1', visibility: ProductVisibility.ACTIVE, publishedRevisionId: 'rev-1',
+      vendor: { id: 'v-1', userId: 'vu-1' },
+      publishedRevision: { id: 'rev-1', unitPriceVnd: 30000, category: { isActive: true } },
+      preorderEnabled: true, preorderLeadDays: 14,
+    });
+    const validated = await service.validateQuoteForOrderCreation('quote-1', 'buyer-1');
+    expect(validated.items[0]?.preorderLeadDaysAtOrder).toBe(14);
+    expect(validated.vendorGroups[0]?.items[0]?.preorderLeadDaysAtOrder).toBe(14);
+  });
 });

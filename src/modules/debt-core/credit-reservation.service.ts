@@ -202,9 +202,9 @@ export class CreditReservationService {
         vendorId: string;
         goodsAmountVnd: number;
         paymentMode: DebtPaymentMode;
-        upfrontBps?: number;
-        creditAmountVnd?: number;
-        policyVersionId?: string | null;
+        upfrontBps: number | undefined;
+        creditAmountVnd: number | undefined;
+        policyVersionId: string | undefined;
       }>
     >();
 

@@ -47,6 +47,7 @@ describe('CreditService', () => {
     };
 
     const prisma: any = {
+      vendorProfile: { findUnique: vi.fn().mockResolvedValue({ id: 'vendor-1', displayName: 'Vendor Test' }) },
       user: {
         findUnique: vi.fn(),
       },
@@ -110,7 +111,7 @@ describe('CreditService', () => {
     prisma.creditAccount.findUnique.mockResolvedValue(null);
     prisma.creditApplication.findFirst.mockResolvedValue(null);
 
-    const res = await service.getBuyerCreditAccount('buyer-1');
+    const res = await service.getBuyerCreditAccount('buyer-1', 'vendor-1');
 
     expect(res.id).toBeNull();
     expect(res.status).toBe('NOT_APPLIED');
@@ -143,6 +144,7 @@ describe('CreditService', () => {
     prisma.creditAccount.findUnique.mockResolvedValue({
       id: 'acc-1',
       buyerId: 'buyer-1',
+      vendorId: 'vendor-1',
       status: CreditAccountStatus.ACTIVE,
       creditLimitVnd: 50_000_000n,
       activePolicyVersionId: 'pol-1',
@@ -158,7 +160,7 @@ describe('CreditService', () => {
       _sum: { remainingAmountVnd: 10_000_000n },
     });
 
-    const res = await service.getBuyerCreditAccount('buyer-1');
+    const res = await service.getBuyerCreditAccount('buyer-1', 'vendor-1');
 
     expect(res.status).toBe(CreditAccountStatus.ACTIVE);
     expect(res.creditLimitVnd).toBe(50_000_000);
@@ -183,6 +185,7 @@ describe('CreditService', () => {
 
     await expect(
       service.applyForCredit('buyer-1', {
+        vendorId: 'vendor-1',
         requestedLimitVnd: 50_000_000,
         purpose: 'Mua nông sản sỉ',
         verificationRef: 'KYC-001',
@@ -203,6 +206,7 @@ describe('CreditService', () => {
     tx.creditApplication.create.mockResolvedValue({
       id: 'app-1',
       buyerId: 'buyer-1',
+      vendorId: 'vendor-1',
       requestedLimitVnd: 30_000_000n,
       purpose: 'Nhập hàng hàng tuần',
       verificationRef: 'CCCD-123456',
@@ -214,6 +218,7 @@ describe('CreditService', () => {
     });
 
     const res = await service.applyForCredit('buyer-1', {
+      vendorId: 'vendor-1',
       requestedLimitVnd: 30_000_000,
       purpose: 'Nhập hàng hàng tuần',
       verificationRef: 'CCCD-123456',
@@ -231,6 +236,7 @@ describe('CreditService', () => {
     tx.creditApplication.findUnique.mockResolvedValue({
       id: 'app-1',
       buyerId: 'buyer-1',
+      vendorId: 'vendor-1',
       status: CreditApplicationStatus.SUBMITTED,
       version: 0,
     });
@@ -238,6 +244,7 @@ describe('CreditService', () => {
     tx.creditAccount.create.mockResolvedValue({
       id: 'acc-1',
       buyerId: 'buyer-1',
+      vendorId: 'vendor-1',
       status: CreditAccountStatus.PENDING_ACCEPTANCE,
       creditLimitVnd: 0n,
       activePolicyVersionId: null,
@@ -267,11 +274,12 @@ describe('CreditService', () => {
     tx.creditApplication.findUniqueOrThrow.mockResolvedValue({
       id: 'app-1',
       buyerId: 'buyer-1',
+      vendorId: 'vendor-1',
       requestedLimitVnd: 50_000_000n,
       purpose: 'B2B',
       verificationRef: 'REF-1',
       status: CreditApplicationStatus.APPROVED,
-      reviewedByUserId: 'admin-1',
+      reviewedByUserId: 'vendor-user-1',
       reviewedAt: now,
       reviewReason: 'Đạt điều kiện',
       approvedPolicyId: 'pol-1',
@@ -281,7 +289,7 @@ describe('CreditService', () => {
       updatedAt: now,
     });
 
-    const res = await service.approveApplication('admin-1', 'app-1', {
+    const res = await service.approveApplication('vendor-user-1', 'app-1', {
       version: 0,
       creditLimitVnd: 50_000_000,
       minUpfrontBps: 2000,
@@ -308,12 +316,13 @@ describe('CreditService', () => {
     tx.creditApplication.findUnique.mockResolvedValue({
       id: 'app-1',
       buyerId: 'buyer-1',
+      vendorId: 'vendor-1',
       status: CreditApplicationStatus.SUBMITTED,
       version: 2,
     });
 
     await expect(
-      service.approveApplication('admin-1', 'app-1', {
+      service.approveApplication('vendor-user-1', 'app-1', {
         version: 1,
         creditLimitVnd: 50_000_000,
         minUpfrontBps: 2000,
@@ -335,6 +344,7 @@ describe('CreditService', () => {
     tx.creditApplication.findUnique.mockResolvedValue({
       id: 'app-1',
       buyerId: 'buyer-1',
+      vendorId: 'vendor-1',
       status: CreditApplicationStatus.UNDER_REVIEW,
       version: 1,
     });
@@ -342,11 +352,12 @@ describe('CreditService', () => {
     tx.creditApplication.findUniqueOrThrow.mockResolvedValue({
       id: 'app-1',
       buyerId: 'buyer-1',
+      vendorId: 'vendor-1',
       requestedLimitVnd: 50_000_000n,
       purpose: 'B2B',
       verificationRef: 'REF-1',
       status: CreditApplicationStatus.REJECTED,
-      reviewedByUserId: 'admin-1',
+      reviewedByUserId: 'vendor-user-1',
       reviewedAt: now,
       reviewReason: 'Thiếu báo cáo tài chính',
       approvedPolicyId: null,
@@ -356,7 +367,7 @@ describe('CreditService', () => {
       updatedAt: now,
     });
 
-    const res = await service.rejectApplication('admin-1', 'app-1', {
+    const res = await service.rejectApplication('vendor-user-1', 'app-1', {
       version: 1,
       reason: 'Thiếu báo cáo tài chính',
     });
@@ -390,6 +401,7 @@ describe('CreditService', () => {
     tx.creditAccount.findUniqueOrThrow.mockResolvedValue({
       id: 'acc-1',
       buyerId: 'buyer-1',
+      vendorId: 'vendor-1',
       status: CreditAccountStatus.PENDING_ACCEPTANCE,
       activePolicyVersionId: null,
       creditLimitVnd: 0n,
@@ -409,6 +421,7 @@ describe('CreditService', () => {
     prisma.creditAccount.findUnique.mockResolvedValue({
       id: 'acc-1',
       buyerId: 'buyer-1',
+      vendorId: 'vendor-1',
       status: CreditAccountStatus.ACTIVE,
       creditLimitVnd: 50_000_000n,
       activePolicyVersionId: 'pol-1',
@@ -419,6 +432,7 @@ describe('CreditService', () => {
     prisma.creditApplication.findFirst.mockResolvedValue({ status: CreditApplicationStatus.APPROVED });
 
     const res = await service.acceptPolicy('buyer-1', {
+      vendorId: 'vendor-1',
       policyVersionId: 'pol-1',
       version: 0,
       accepted: true,
@@ -444,7 +458,7 @@ describe('CreditService', () => {
     expect(res.creditLimitVnd).toBe(50_000_000);
   });
 
-  it('updateAdminCreditAccount NEW_POLICY creates new version without mutating old accepted policy', async () => {
+  it('updateVendorCreditAccount NEW_POLICY creates new version without mutating old accepted policy', async () => {
     const { service, prisma, tx } = makeContext();
     const oldPolicy = {
       id: 'pol-1',
@@ -465,10 +479,11 @@ describe('CreditService', () => {
       graceMinutes: 0,
     };
 
-    tx.creditAccount.findUnique.mockResolvedValue({ id: 'acc-1' });
+    tx.creditAccount.findUnique.mockResolvedValue({ id: 'acc-1', vendorId: 'vendor-1' });
     tx.creditAccount.findUniqueOrThrow.mockResolvedValue({
       id: 'acc-1',
       buyerId: 'buyer-1',
+      vendorId: 'vendor-1',
       status: CreditAccountStatus.ACTIVE,
       activePolicyVersionId: 'pol-1',
       activePolicyVersion: oldPolicy,
@@ -495,6 +510,7 @@ describe('CreditService', () => {
     prisma.creditAccount.findUnique.mockResolvedValue({
       id: 'acc-1',
       buyerId: 'buyer-1',
+      vendorId: 'vendor-1',
       buyer: { id: 'buyer-1', email: 'b@k.vn', fullName: 'Buyer', phone: null, accountStatus: AccountStatus.ACTIVE, buyerProfile: null },
       status: CreditAccountStatus.PENDING_ACCEPTANCE,
       creditLimitVnd: 50_000_000n,
@@ -506,7 +522,7 @@ describe('CreditService', () => {
       updatedAt: now,
     });
 
-    const res = await service.updateAdminCreditAccount('admin-1', 'acc-1', {
+    const res = await service.updateVendorCreditAccount('vendor-user-1', 'acc-1', {
       version: 1,
       action: 'NEW_POLICY',
       reason: 'Nâng hạn mức định kỳ',
@@ -534,8 +550,8 @@ describe('CreditService', () => {
     expect(res.status).toBe(CreditAccountStatus.PENDING_ACCEPTANCE);
   });
 
-  it('getCreditBudget & updateCreditBudget calculate exposure and enforce optimistic version', async () => {
-    const { service, prisma, tx } = makeContext();
+  it('getCreditBudget reports current exposure for monitoring', async () => {
+    const { service, prisma } = makeContext();
     const budget = {
       id: 'bud-1',
       singletonKey: 'GLOBAL',
@@ -553,33 +569,5 @@ describe('CreditService', () => {
     const current = await service.getCreditBudget();
     expect(current.platformExposureVnd).toBe(30_000_000);
     expect(current.availableBudgetVnd).toBe(70_000_000);
-
-    tx.creditBudget.findUnique.mockResolvedValue(budget);
-    tx.creditBudget.findUniqueOrThrow.mockResolvedValue(budget);
-    await expect(
-      service.updateCreditBudget('admin-1', {
-        version: 0,
-        limitAmountVnd: 200_000_000,
-        enabled: true,
-        reason: 'Increase',
-      }),
-    ).rejects.toMatchObject({ code: ErrorCode.STALE_VERSION });
-
-    tx.creditBudget.update.mockResolvedValue({
-      ...budget,
-      limitAmountVnd: 200_000_000n,
-      version: 2,
-      reason: 'Increase',
-    });
-
-    const updated = await service.updateCreditBudget('admin-1', {
-      version: 1,
-      limitAmountVnd: 200_000_000,
-      enabled: true,
-      reason: 'Increase',
-    });
-    expect(updated.limitAmountVnd).toBe(200_000_000);
-    expect(updated.availableBudgetVnd).toBe(170_000_000);
-    expect(updated.version).toBe(2);
   });
 });

@@ -71,6 +71,7 @@ describe('DebtHoldAdjustmentService', () => {
       reason: 'Tranh chấp chất lượng lô hàng',
     });
 
+    if (!('sourceBucket' in hold)) throw new Error('Expected a payable hold');
     expect(hold.sourceBucket).toBe(DebtBucket.AVAILABLE);
     expect(tx.payable.update).toHaveBeenCalledWith({
       where: { id: 'ap-1' },

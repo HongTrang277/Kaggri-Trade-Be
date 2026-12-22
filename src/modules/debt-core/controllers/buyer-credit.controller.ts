@@ -7,12 +7,14 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator.js';
 import { Roles } from '../../../common/decorators/roles.decorator.js';
 import { UserRole } from '../../../generated/prisma/enums.js';
 import type { AuthenticatedUser } from '../../auth/auth.types.js';
+import { isMockPaymentEnabled } from '../../payments/mock-payment.config.js';
 import { CreditService } from '../credit.service.js';
 import { DebtCheckoutService } from '../debt-checkout.service.js';
 import {
@@ -33,8 +35,16 @@ export class BuyerCreditController {
 
   @Get('credit-account')
   @ApiOperation({ summary: 'Xem thông tin tài khoản hạn mức mua chịu của người mua' })
-  getCreditAccount(@CurrentUser() user: AuthenticatedUser) {
-    return this.creditService.getBuyerCreditAccount(user.id);
+  getCreditAccount(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query('vendorId', new ParseUUIDPipe({ optional: true })) vendorId?: string,
+  ) {
+    return vendorId ? this.creditService.getBuyerCreditAccount(user.id, vendorId) : null;
+  }
+
+  @Get('credit-accounts')
+  listAccounts(@CurrentUser() user: AuthenticatedUser) {
+    return this.creditService.listBuyerCreditAccounts(user.id);
   }
 
   @Post('credit-applications')
@@ -75,6 +85,10 @@ export class BuyerCreditController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: CheckoutPaymentOptionsDto,
   ) {
-    return this.debtCheckoutService.getPaymentOptions(user.id, dto.checkoutQuoteId);
+    return this.debtCheckoutService.getPaymentOptions(user.id, dto.checkoutQuoteId).then((options) => ({
+      ...options,
+      mockEnabled: isMockPaymentEnabled(process.env),
+      payosEnabled: ['PAYOS_CLIENT_ID', 'PAYOS_API_KEY', 'PAYOS_CHECKSUM_KEY'].every((key) => !!process.env[key]?.trim()),
+    }));
   }
 }

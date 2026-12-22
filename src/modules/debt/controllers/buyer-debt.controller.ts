@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Headers,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Post,
@@ -14,8 +15,12 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator.js';
 import { Roles } from '../../../common/decorators/roles.decorator.js';
-import { UserRole } from '../../../generated/prisma/enums.js';
+import { AppException } from '../../../common/errors/app.exception.js';
+import { ErrorCode } from '../../../common/errors/error-code.js';
+import { DebtPaymentStatus, PaymentProviderCode, UserRole } from '../../../generated/prisma/enums.js';
 import type { AuthenticatedUser } from '../../auth/auth.types.js';
+import { isMockPaymentEnabled } from '../../payments/mock-payment.config.js';
+import { PayosService } from '../../payments/services/payos.service.js';
 import {
   ApiDebtIdempotencyKey,
   DebtApiErrors,
@@ -42,6 +47,7 @@ export class BuyerDebtController {
   constructor(
     private readonly collection: DebtCollectionService,
     private readonly reports: DebtExtensionReportService,
+    private readonly payos: PayosService,
   ) {}
 
   @Get('debts/summary')
@@ -74,7 +80,11 @@ export class BuyerDebtController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: PreviewDebtPaymentDto,
   ) {
-    return this.collection.previewCollection(user.id, dto);
+    return this.collection.previewCollection(user.id, dto).then((plan) => ({
+      ...plan,
+      mockEnabled: isMockPaymentEnabled(process.env),
+      payosEnabled: this.payos.isConfigured(),
+    }));
   }
 
   @Post('debt-payments')
@@ -90,6 +100,15 @@ export class BuyerDebtController {
     @Body() dto: CreateDebtPaymentDto,
     @RequestId() requestId: string | undefined,
   ) {
+    if (!dto.quoteVersion) {
+      throw new AppException(ErrorCode.VALIDATION_ERROR, 'Cần xem trước phân bổ trước khi tạo giao dịch', HttpStatus.UNPROCESSABLE_ENTITY);
+    }
+    if (dto.provider !== 'PAYOS' && !isMockPaymentEnabled(process.env)) {
+      throw new AppException(ErrorCode.MOCK_PAYMENT_DISABLED, 'Thanh toán kiểm thử đang tắt', HttpStatus.FORBIDDEN);
+    }
+    if (dto.provider === 'PAYOS' && !this.payos.isConfigured()) {
+      throw new AppException(ErrorCode.PROVIDER_UNAVAILABLE, 'Cổng PayOS chưa được cấu hình', HttpStatus.SERVICE_UNAVAILABLE);
+    }
     return this.collection.createDebtPayment(
       user.id,
       idempotencyKey,
@@ -109,11 +128,17 @@ export class BuyerDebtController {
 
   @Get('debt-payments/:id')
   @ApiOperation({ summary: 'Chi tiết một giao dịch thanh toán công nợ' })
-  getPaymentDetail(
+  async getPaymentDetail(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.collection.getBuyerDebtPaymentDetail(user.id, id);
+    const payment = await this.collection.getBuyerDebtPaymentDetail(user.id, id);
+    if (payment.provider === PaymentProviderCode.PAYOS &&
+      (payment.status === DebtPaymentStatus.PENDING || payment.status === DebtPaymentStatus.UNKNOWN) &&
+      await this.payos.reconcileDebtPayment(payment.id, payment.providerReference)) {
+      return this.collection.getBuyerDebtPaymentDetail(user.id, id);
+    }
+    return payment;
   }
 
   @Post('debts/:id/extension-requests')

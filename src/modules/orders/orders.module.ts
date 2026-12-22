@@ -1,3 +1,4 @@
+import { OverviewController } from './controllers/overview.controller.js';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { PrismaModule } from '../../database/prisma.module.js';
@@ -17,7 +18,7 @@ import { VendorOrdersService } from './services/vendor-orders.service.js';
 
 @Module({
   imports: [PrismaModule, ConfigModule, CartModule, DebtCoreModule],
-  controllers: [BuyerOrdersController, VendorOrdersController, AdminOrdersController],
+  controllers: [OverviewController, BuyerOrdersController, VendorOrdersController, AdminOrdersController],
   providers: [
     OrdersService,
     VendorOrdersService,

@@ -25,11 +25,13 @@ export interface DebtPayosSettledEvent {
   debtPaymentId: string;
   outcome: 'SUCCEEDED' | 'FAILED';
   providerReference: string;
+  amountVnd: number;
   reason?: string;
 }
 
 export type OrderClosedHandler = (tx: PrismaTransactionClient, event: OrderClosedEvent) => Promise<void>;
 export type DeliveryAcceptedHandler = (tx: PrismaTransactionClient, event: DeliveryAcceptedEvent) => Promise<void>;
+export type OrderPaymentCapturedHandler = (tx: PrismaTransactionClient, paymentId: string, receivedAt: Date) => Promise<void>;
 export type DebtPayosSettledHandler = (event: DebtPayosSettledEvent) => Promise<void>;
 
 /**
@@ -40,6 +42,7 @@ export type DebtPayosSettledHandler = (event: DebtPayosSettledEvent) => Promise<
 export class OrderPaymentLifecycleHooks {
   private readonly handlers: OrderClosedHandler[] = [];
   private readonly deliveryAcceptedHandlers: DeliveryAcceptedHandler[] = [];
+  private readonly orderPaymentCapturedHandlers: OrderPaymentCapturedHandler[] = [];
   private readonly debtPayosHandlers: DebtPayosSettledHandler[] = [];
 
   onOrderClosed(handler: OrderClosedHandler): void {
@@ -52,6 +55,14 @@ export class OrderPaymentLifecycleHooks {
 
   onDebtPayosSettled(handler: DebtPayosSettledHandler): void {
     this.debtPayosHandlers.push(handler);
+  }
+
+  onOrderPaymentCaptured(handler: OrderPaymentCapturedHandler): void {
+    this.orderPaymentCapturedHandlers.push(handler);
+  }
+
+  async notifyOrderPaymentCaptured(tx: PrismaTransactionClient, paymentId: string, receivedAt: Date): Promise<void> {
+    for (const handler of this.orderPaymentCapturedHandlers) await handler(tx, paymentId, receivedAt);
   }
 
   async notifyOrderClosed(tx: PrismaTransactionClient, event: OrderClosedEvent): Promise<void> {

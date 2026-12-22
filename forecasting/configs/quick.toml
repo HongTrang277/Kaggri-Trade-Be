@@ -1,0 +1,49 @@
+# Cấu hình thực nghiệm chế độ QUICK (mặc định, chạy nhanh trên CPU).
+# Mọi chỉ số tuần (week index) tính từ tuần 0 = thứ Hai 2023-12-04.
+
+[run]
+mode = "quick"
+seed = 20261128
+data_dir = "data/simulated"      # tương đối với thư mục forecasting/
+output_dir = "outputs/quick"
+seed_data_dir = "../seed-data/prepared"   # dữ liệu seed Kaggri (chỉ đọc)
+
+[calendar]
+start_week = "2023-12-04"
+n_history_weeks = 156            # tuần 0..155 là lịch sử quan sát được (đến tuần 2026-11-23)
+simulate_extra_weeks = 12        # thế giới mô phỏng chạy thêm để sinh kế hoạch/cam kết tương lai; KHÔNG lưu thực tế tương lai
+
+[split]
+horizons = 4
+train_target_end = 128           # Giai đoạn 1: nhãn huấn luyện có tuần mục tiêu < 128
+val_origins = [128, 140]         # mốc validation (bao gồm hai đầu), bước 1 tuần -> tuần mục tiêu <= 143
+test_origins = [144, 148, 152]   # 3 mốc rolling-origin, mỗi mốc có đủ 4 tuần quan sát (tới tuần 155)
+plot_origins = [144, 155]        # mốc trượt hằng tuần chỉ dùng để vẽ h=1 (không dùng để chọn mô hình)
+future_origin = 156              # dự báo thực: 4 tuần từ 2026-11-30
+
+[demand]
+quantiles = [0.1, 0.5, 0.9]
+learning_rate = 0.05
+num_leaves = 31
+min_data_in_leaf = 40
+feature_fraction = 0.85
+bagging_fraction = 0.8
+bagging_freq = 1
+lambda_l2 = 1.0
+max_boost_round = 1500
+early_stopping_rounds = 100
+min_history_weeks = 4            # < 4 tuần lịch sử -> INSUFFICIENT_HISTORY, không sinh phân vị từ mô hình
+low_history_weeks = 13           # 4..12 tuần -> LOW_HISTORY
+num_threads = 8
+
+[supply]
+n_sims = 500
+resolution_weeks = 6             # kế hoạch được coi là "đã kết thúc" khi tuần kế hoạch + 6 <= T-1
+max_delay_weeks = 4
+unplanned_lookback_weeks = 26
+min_vendor_history_weeks = 8
+
+[balance]
+perishable_cover_weeks = 1.5
+storable_cover_weeks = 10.0
+min_vendors_for_public_aggregate = 3

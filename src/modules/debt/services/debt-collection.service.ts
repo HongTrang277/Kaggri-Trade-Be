@@ -169,7 +169,7 @@ export class DebtCollectionService {
           appliedAmountVnd: 0n,
           unappliedAmountVnd: 0n,
           status: DebtPaymentStatus.PENDING,
-          checkoutUrl: `/mock-debt-payments/${providerReference}`,
+          checkoutUrl: provider === PaymentProviderCode.MOCK ? `/mock-debt-payments/${providerReference}` : null,
           expiresAt,
           allocations: {
             create: plan.allocations.map((item) => ({
@@ -207,6 +207,7 @@ export class DebtCollectionService {
     outcome: 'SUCCEEDED' | 'FAILED' | 'UNKNOWN' | 'REVERSED',
     actor: DebtActor = SYSTEM_DEBT_ACTOR,
     reason?: string,
+    verification?: { provider: PaymentProviderCode; buyerId?: string | null; reference?: string; amountVnd?: number },
   ) {
     return this.prisma.$transaction(async (tx) => {
       const prePayment = await tx.debtPayment.findUnique({
@@ -266,6 +267,14 @@ export class DebtCollectionService {
         where: { id: paymentId },
         include: { allocations: { orderBy: { receivableId: 'asc' } } },
       });
+      if (verification?.buyerId && payment.buyerId !== verification.buyerId) {
+        throw new AppException(ErrorCode.PAYMENT_NOT_FOUND, 'Không tìm thấy giao dịch thu nợ', HttpStatus.NOT_FOUND);
+      }
+      if (verification && (payment.provider !== verification.provider ||
+        (verification.reference !== undefined && payment.providerReference !== verification.reference) ||
+        (verification.amountVnd !== undefined && payment.amountVnd !== BigInt(verification.amountVnd)))) {
+        throw new AppException(ErrorCode.INVALID_PAYMENT_TRANSITION, 'Thông tin xác nhận không khớp giao dịch', HttpStatus.CONFLICT);
+      }
 
       if (outcome === 'SUCCEEDED') {
         if (payment.status === DebtPaymentStatus.SUCCEEDED) {
@@ -300,6 +309,7 @@ export class DebtCollectionService {
             await tx.receivable.update({
               where: { id: receivable.id },
               data: {
+                paidAmountVnd: { increment: applyAmount },
                 outstandingAmountVnd: newOutstanding,
                 recordStatus:
                   newOutstanding === 0n ? DebtRecordStatus.CLOSED : DebtRecordStatus.OPEN,
@@ -494,6 +504,7 @@ export class DebtCollectionService {
         await tx.receivable.update({
           where: { id: alloc.receivableId },
           data: {
+            paidAmountVnd: { decrement: alloc.amountVnd },
             outstandingAmountVnd: { increment: alloc.amountVnd },
             recordStatus: DebtRecordStatus.OPEN,
             version: { increment: 1 },
@@ -526,6 +537,7 @@ export class DebtCollectionService {
         });
       }
 
+      await this.collectionLots.flagReversedPaymentLots(tx, payment.id, now);
       const updated = await tx.debtPayment.update({
         where: { id: payment.id },
         data: {
@@ -599,7 +611,7 @@ export class DebtCollectionService {
       string,
       {
         vendorId: string;
-        vendorName: string;
+        vendorName: string | null;
         creditLimit: bigint;
         availableCredit: bigint;
         outstandingAmount: bigint;
@@ -932,13 +944,20 @@ export class DebtCollectionService {
     buyerId: string,
     dto: PreviewDebtPaymentDto,
   ) {
-    const requestedAmount = BigInt(dto.amountVnd);
-    if (requestedAmount <= 0n) {
+    if (!Number.isSafeInteger(dto.amountVnd) || dto.amountVnd <= 0) {
       throw new AppException(
         ErrorCode.INVALID_AMOUNT,
         'Số tiền thanh toán phải lớn hơn 0',
         HttpStatus.BAD_REQUEST,
       );
+    }
+    const requestedAmount = BigInt(dto.amountVnd);
+    const now = Date.now();
+    const expiresAt = dto.quoteVersion
+      ? Number(/^QV-(\d+)-[0-9a-f]{64}$/.exec(dto.quoteVersion)?.[1])
+      : now + DEBT_PAYMENT_TTL_MS;
+    if (!Number.isSafeInteger(expiresAt) || expiresAt <= now || expiresAt > now + DEBT_PAYMENT_TTL_MS) {
+      throw new AppException(ErrorCode.QUOTE_EXPIRED, 'Báo giá phân bổ đã hết hạn, vui lòng xem trước lại', HttpStatus.CONFLICT);
     }
 
     let targets: Receivable[] = [];
@@ -1163,8 +1182,8 @@ export class DebtCollectionService {
     );
 
     const quoteVersion =
-      dto.quoteVersion ??
-      `QV-${sha256Hex({
+      `QV-${expiresAt}-${sha256Hex({
+        expiresAt,
         buyerId,
         vendorId: dto.vendorId,
         purpose: dto.purpose,
@@ -1173,13 +1192,18 @@ export class DebtCollectionService {
         allocations: allocations.map((a) => ({
           id: a.receivableId,
           amt: a.allocatedAmountVnd,
+          collectable: a.collectableAmountVnd,
+          dueAt: a.dueAt.toISOString(),
         })),
-      }).slice(0, 12)}`;
+      })}`;
+    if (dto.quoteVersion && dto.quoteVersion !== quoteVersion) {
+      throw new AppException(ErrorCode.SNAPSHOT_CHANGED, 'Phân bổ đã thay đổi, vui lòng xem trước lại', HttpStatus.CONFLICT);
+    }
 
     return {
       vendorId: dto.vendorId,
       quoteVersion,
-      expiresAt: new Date(Date.now() + DEBT_PAYMENT_TTL_MS).toISOString(),
+      expiresAt: new Date(expiresAt).toISOString(),
       purpose: dto.purpose,
       strategy: dto.strategy,
       requestedAmountVnd: requestedAmount,
@@ -1253,6 +1277,7 @@ export class DebtCollectionService {
       policyVersionId: r.policyVersionId,
       paymentMode: r.paymentMode,
       originalAmountVnd: r.originalAmountVnd,
+      paidAmountVnd: r.paidAmountVnd,
       outstandingAmountVnd: r.outstandingAmountVnd,
       disputedAmountVnd: r.disputedAmountVnd,
       collectableAmountVnd,

@@ -68,3 +68,11 @@ export class AcceptDeliveryDto {
   @MaxLength(500)
   note?: string;
 }
+
+export class ShipOrderDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  trackingCode?: string;
+}

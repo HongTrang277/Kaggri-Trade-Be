@@ -63,6 +63,17 @@ export class PayosService {
     return this.payos !== null;
   }
 
+  private callbackUrl(action: 'return' | 'cancel' | 'debt-return' | 'debt-cancel', params: Record<string, string>): string {
+    const origin = this.config.getOrThrow<string>('API_PUBLIC_URL');
+    const url = new URL(`/api/v1/payments/payos/${action}`, origin);
+    url.search = new URLSearchParams(params).toString();
+    return url.toString();
+  }
+
+  private buyerRedirect(page: 'orders' | 'debts', params: Record<string, string>): string {
+    return `${this.config.get<string>('FRONTEND_URL') ?? ''}/buyer/${page}?${new URLSearchParams(params)}`;
+  }
+
   /**
    * Tạo link thanh toán PayOS VietQR có khóa đơn (pessimistic lock) và idempotency
    */
@@ -188,8 +199,8 @@ export class PayosService {
           : `Don ${cleanOrderNumber}`.slice(0, 25);
 
         // Đường dẫn khi khách thanh toán xong hoặc bấm hủy trên PayOS
-        const returnUrl = `http://localhost:3000/api/v1/payments/payos/return?orderId=${order.id}&orderCode=${orderCode}`;
-        const cancelUrl = `http://localhost:3000/api/v1/payments/payos/cancel?orderId=${order.id}&orderCode=${orderCode}`;
+        const returnUrl = this.callbackUrl('return', { orderId: order.id, orderCode: String(orderCode) });
+        const cancelUrl = this.callbackUrl('cancel', { orderId: order.id, orderCode: String(orderCode) });
 
         let paymentLinkRes: any;
         try {
@@ -269,7 +280,7 @@ export class PayosService {
    */
   async handleReturn(orderId: string, orderCode: number) {
     if (!this.payos) {
-      return { success: false, redirectUrl: `http://localhost:4200/buyer/orders?payment=not_configured` };
+      return { success: false, redirectUrl: this.buyerRedirect('orders', { payment: 'not_configured' }) };
     }
 
     try {
@@ -292,19 +303,19 @@ export class PayosService {
 
         return {
           success: true,
-          redirectUrl: `http://localhost:4200/buyer/orders?payment=success&orderId=${orderId}`,
+          redirectUrl: this.buyerRedirect('orders', { payment: 'success', orderId }),
         };
       } else {
         return {
           success: false,
-          redirectUrl: `http://localhost:4200/buyer/orders?payment=pending&orderId=${orderId}`,
+          redirectUrl: this.buyerRedirect('orders', { payment: 'pending', orderId }),
         };
       }
     } catch (err: any) {
       this.logger.error(`Error verifying PayOS return: ${err.message}`);
       return {
         success: false,
-        redirectUrl: `http://localhost:4200/buyer/orders?payment=error&orderId=${orderId}`,
+        redirectUrl: this.buyerRedirect('orders', { payment: 'error', orderId }),
       };
     }
   }
@@ -313,45 +324,41 @@ export class PayosService {
    * Xử lý khi khách bấm nút "Hủy" trên giao diện thanh toán PayOS
    */
   async handleCancel(orderId: string, orderCode: number) {
-    this.logger.log(`PayOS Cancel callback received for orderId: ${orderId}, orderCode: ${orderCode}`);
+    const pending = { success: false, redirectUrl: this.buyerRedirect('orders', { payment: 'pending', orderId }) };
+    if (!this.payos || !Number.isSafeInteger(orderCode) || orderCode <= 0) return pending;
 
     try {
-      const order = await this.prisma.parentOrder.findUnique({
-        where: { id: orderId },
-        select: { id: true, buyerId: true, status: true, paymentStatus: true },
+      const reference = String(orderCode);
+      const attempt = await this.prisma.paymentAttempt.findFirst({
+        where: {
+          provider: PaymentProviderCode.PAYOS,
+          providerReference: reference,
+          status: PaymentAttemptStatus.PENDING,
+          payment: { parentOrderId: orderId, status: PaymentSummaryStatus.PENDING, successfulAttemptId: null },
+        },
+        select: { id: true, amountVnd: true, payment: { select: { buyerId: true } } },
       });
+      if (!attempt) return pending;
 
-      if (order && order.status !== ParentOrderStatus.CANCELLED) {
-        const cancellableStatuses: ParentOrderStatus[] = [
-          ParentOrderStatus.PENDING_PAYMENT,
-          ParentOrderStatus.AWAITING_VENDOR_CONFIRMATION,
-          ParentOrderStatus.READY_FOR_PAYMENT,
-        ];
-
-        if (cancellableStatuses.includes(order.status)) {
-          await this.ordersService.cancelOrderByBuyer(order.buyerId, orderId, {
-            reason: 'Khách hủy thanh toán trên cổng PayOS',
-          });
-          this.logger.log(`Order ${orderId} cancelled successfully via PayOS cancel.`);
-        }
+      const verified = await this.payos.paymentRequests.get(orderCode);
+      if (verified.orderCode !== orderCode || verified.status !== 'CANCELLED' ||
+        verified.amountPaid !== 0 || !Number.isSafeInteger(verified.amount) ||
+        BigInt(verified.amount) !== attempt.amountVnd) {
+        return pending;
       }
 
-      await this.prisma.paymentAttempt.updateMany({
-        where: {
-          providerReference: orderCode.toString(),
-          status: PaymentAttemptStatus.PENDING,
-        },
-        data: {
-          status: PaymentAttemptStatus.EXPIRED,
-        },
-      });
-    } catch (err: any) {
-      this.logger.error(`Error handling PayOS cancel for order ${orderId}: ${err.message}`, err.stack);
+      // Recheck the payment attempt under the order lock before changing local state.
+      await this.ordersService.cancelOrderByBuyer(attempt.payment.buyerId, orderId, {
+        reason: 'Khách hủy thanh toán trên cổng PayOS',
+      }, { attemptId: attempt.id, reference, amountVnd: attempt.amountVnd });
+    } catch (error) {
+      this.logger.warn(`PayOS cancellation could not be verified for order ${orderId}: ${error instanceof Error ? error.name : 'unknown'}`);
+      return pending;
     }
 
     return {
       success: true,
-      redirectUrl: `http://localhost:4200/buyer/orders?cancelled=true&orderId=${orderId}`,
+      redirectUrl: this.buyerRedirect('orders', { cancelled: 'true', orderId }),
     };
   }
 
@@ -389,7 +396,7 @@ export class PayosService {
           );
         } else if (orderCodeStr) {
           const debtPayment = await this.prisma.debtPayment.findFirst({
-            where: { providerReference: orderCodeStr },
+            where: { provider: PaymentProviderCode.PAYOS, providerReference: orderCodeStr },
             select: { id: true },
           });
           if (debtPayment) {
@@ -397,6 +404,7 @@ export class PayosService {
               debtPaymentId: debtPayment.id,
               outcome: 'SUCCEEDED',
               providerReference: orderCodeStr,
+              amountVnd: data.amount,
               reason: `PayOS webhook ${data.reference || orderCodeStr}`,
             });
           }
@@ -414,7 +422,8 @@ export class PayosService {
    * Tạo link thanh toán PayOS VietQR cho giao dịch thu nợ / trả phần còn lại khi nhận hàng (DebtPayment).
    */
   async createDebtPaymentLink(debtPaymentId: string, buyerId: string): Promise<PayosCheckoutResult> {
-    if (!this.payos) {
+    const payos = this.payos;
+    if (!payos) {
       throw new AppException(
         ErrorCode.PROVIDER_UNAVAILABLE,
         'Cổng thanh toán PayOS chưa được cấu hình',
@@ -422,123 +431,167 @@ export class PayosService {
       );
     }
 
-    const debtPayment = await this.prisma.debtPayment.findUnique({
-      where: { id: debtPaymentId },
-    });
-    if (!debtPayment) {
-      throw new AppException(ErrorCode.PAYMENT_NOT_FOUND, 'Không tìm thấy giao dịch thu nợ', HttpStatus.NOT_FOUND);
-    }
-    if (debtPayment.buyerId !== buyerId) {
-      throw new AppException(ErrorCode.FORBIDDEN, 'Bạn không sở hữu giao dịch thu nợ này', HttpStatus.FORBIDDEN);
-    }
-    if (debtPayment.status !== DebtPaymentStatus.PENDING) {
-      throw new AppException(
-        ErrorCode.INVALID_PAYMENT_TRANSITION,
-        `Giao dịch thu nợ đang ở trạng thái ${debtPayment.status}`,
-        HttpStatus.CONFLICT,
-      );
-    }
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT "id" FROM "debt_payments" WHERE "id" = ${debtPaymentId}::uuid FOR UPDATE`;
+      const debtPayment = await tx.debtPayment.findUnique({
+        where: { id: debtPaymentId },
+      });
+      if (!debtPayment) {
+        throw new AppException(ErrorCode.PAYMENT_NOT_FOUND, 'Không tìm thấy giao dịch thu nợ', HttpStatus.NOT_FOUND);
+      }
+      if (debtPayment.buyerId !== buyerId) {
+        throw new AppException(ErrorCode.FORBIDDEN, 'Bạn không sở hữu giao dịch thu nợ này', HttpStatus.FORBIDDEN);
+      }
+      if (debtPayment.provider !== PaymentProviderCode.PAYOS ||
+        debtPayment.status !== DebtPaymentStatus.PENDING ||
+        (debtPayment.expiresAt && debtPayment.expiresAt <= new Date())) {
+        throw new AppException(
+          ErrorCode.INVALID_PAYMENT_TRANSITION,
+          `Giao dịch thu nợ đang ở trạng thái ${debtPayment.status}`,
+          HttpStatus.CONFLICT,
+        );
+      }
 
-    const cached = this.activeLinks.get(`debt:${debtPaymentId}`);
-    if (cached && cached.expiresAt > new Date()) {
-      return cached.result;
-    }
+      const cached = this.activeLinks.get(`debt:${debtPaymentId}`);
+      if (cached && cached.expiresAt > new Date()) {
+        return cached.result;
+      }
 
-    const orderCode = Number(`${Math.floor(Date.now() / 1000)}${Math.floor(100 + Math.random() * 900)}`);
-    const amount = Number(debtPayment.amountVnd);
-    const shortDesc = `No ${debtPaymentId.replace(/-/g, '').slice(0, 14)}`.slice(0, 25);
-    const returnUrl = `http://localhost:3000/api/v1/payments/payos/debt-return?debtPaymentId=${debtPaymentId}&orderCode=${orderCode}`;
-    const cancelUrl = `http://localhost:3000/api/v1/payments/payos/debt-cancel?debtPaymentId=${debtPaymentId}&orderCode=${orderCode}`;
+      const amount = Number(debtPayment.amountVnd);
+      const shortDesc = `No ${debtPaymentId.replace(/-/g, '').slice(0, 14)}`.slice(0, 25);
+      const existingCode = Number(debtPayment.providerReference);
+      if (Number.isSafeInteger(existingCode) && existingCode > 0 && debtPayment.checkoutUrl) {
+        return {
+          orderId: debtPaymentId, orderCode: existingCode, checkoutUrl: debtPayment.checkoutUrl,
+          qrCode: '', accountNumber: '', accountName: '', amount, description: shortDesc,
+        };
+      }
+      // PayOS rejects duplicate order codes, including a retry after an ambiguous response.
+      const orderCode = 2 ** 48 + Number.parseInt(debtPaymentId.replace(/-/g, '').slice(0, 12), 16);
+      const returnUrl = this.callbackUrl('debt-return', { debtPaymentId, orderCode: String(orderCode) });
+      const cancelUrl = this.callbackUrl('debt-cancel', { debtPaymentId, orderCode: String(orderCode) });
 
-    let paymentLinkRes: any;
-    try {
-      paymentLinkRes = await this.payos.paymentRequests.create({
+      let paymentLinkRes: any;
+      try {
+        paymentLinkRes = await payos.paymentRequests.create({
+          orderCode,
+          amount,
+          description: shortDesc,
+          items: [{ name: 'Thanh toan cong no Kaggri', quantity: 1, price: amount }],
+          returnUrl,
+          cancelUrl,
+          ...(debtPayment.expiresAt ? { expiredAt: Math.floor(debtPayment.expiresAt.getTime() / 1000) } : {}),
+        });
+      } catch (err: any) {
+        throw new AppException(
+          ErrorCode.PROVIDER_UNAVAILABLE,
+          `Lỗi từ cổng PayOS: ${err.message || 'Không thể tạo liên kết thanh toán'}`,
+          HttpStatus.SERVICE_UNAVAILABLE,
+        );
+      }
+
+      await tx.debtPayment.update({
+        where: { id: debtPaymentId },
+        data: {
+          provider: PaymentProviderCode.PAYOS,
+          providerReference: orderCode.toString(),
+          checkoutUrl: paymentLinkRes.checkoutUrl,
+        },
+      });
+
+      const result: PayosCheckoutResult = {
+        orderId: debtPaymentId,
         orderCode,
+        checkoutUrl: paymentLinkRes.checkoutUrl,
+        qrCode: paymentLinkRes.qrCode,
+        accountNumber: paymentLinkRes.accountNumber,
+        accountName: paymentLinkRes.accountName,
         amount,
         description: shortDesc,
-        items: [{ name: 'Thanh toan cong no Kaggri', quantity: 1, price: amount }],
-        returnUrl,
-        cancelUrl,
+      };
+      return result;
+    }, { timeout: 15_000 });
+  }
+
+  async reconcileDebtPayment(debtPaymentId: string, reference: string | null): Promise<boolean> {
+    if (!this.payos || !this.lifecycleHooks || !reference || !/^\d+$/.test(reference)) return false;
+    const orderCode = Number(reference);
+    try {
+      const payment = await this.payos.paymentRequests.get(orderCode);
+      const paid = payment.status === 'PAID' && payment.amountPaid === payment.amount;
+      const failed = ['CANCELLED', 'EXPIRED', 'FAILED'].includes(payment.status) && payment.amountPaid === 0;
+      if (!paid && !failed) return false;
+      await this.lifecycleHooks.notifyDebtPayosSettled({
+        debtPaymentId,
+        outcome: paid ? 'SUCCEEDED' : 'FAILED',
+        providerReference: reference,
+        amountVnd: payment.amount,
+        reason: `PayOS ${payment.status}`,
       });
-    } catch (err: any) {
-      throw new AppException(
-        ErrorCode.PROVIDER_UNAVAILABLE,
-        `Lỗi từ cổng PayOS: ${err.message || 'Không thể tạo liên kết thanh toán'}`,
-        HttpStatus.SERVICE_UNAVAILABLE,
-      );
+      return true;
+    } catch {
+      this.logger.warn(`PayOS debt payment status could not be verified for ${debtPaymentId}`);
+      return false;
     }
-
-    await this.prisma.debtPayment.update({
-      where: { id: debtPaymentId },
-      data: {
-        provider: PaymentProviderCode.PAYOS,
-        providerReference: orderCode.toString(),
-        checkoutUrl: paymentLinkRes.checkoutUrl,
-      },
-    });
-
-    const result: PayosCheckoutResult = {
-      orderId: debtPaymentId,
-      orderCode,
-      checkoutUrl: paymentLinkRes.checkoutUrl,
-      qrCode: paymentLinkRes.qrCode,
-      accountNumber: paymentLinkRes.accountNumber,
-      accountName: paymentLinkRes.accountName,
-      amount,
-      description: shortDesc,
-    };
-    this.activeLinks.set(
-      `debt:${debtPaymentId}`,
-      { result, expiresAt: debtPayment.expiresAt ?? new Date(Date.now() + 15 * 60_000) },
-    );
-    return result;
   }
 
   async handleDebtReturn(debtPaymentId: string, orderCode: number) {
     if (!this.payos) {
-      return { success: false, redirectUrl: `http://localhost:4200/buyer/debts?payment=not_configured` };
+      return { success: false, redirectUrl: this.buyerRedirect('debts', { payment: 'not_configured' }) };
     }
     try {
       const paymentInfo = await this.payos.paymentRequests.get(orderCode);
-      if (paymentInfo.status === 'PAID') {
-        await this.lifecycleHooks?.notifyDebtPayosSettled({
+      if (paymentInfo.status === 'PAID' && paymentInfo.amountPaid === paymentInfo.amount && this.lifecycleHooks) {
+        await this.lifecycleHooks.notifyDebtPayosSettled({
           debtPaymentId,
           outcome: 'SUCCEEDED',
           providerReference: orderCode.toString(),
+          amountVnd: paymentInfo.amountPaid,
           reason: `PayOS return verified (${paymentInfo.transactions?.[0]?.reference || orderCode})`,
         });
         return {
           success: true,
-          redirectUrl: `http://localhost:4200/buyer/debts?payment=success&debtPaymentId=${debtPaymentId}`,
+          redirectUrl: this.buyerRedirect('debts', { payment: 'success', debtPaymentId }),
         };
       }
       return {
         success: false,
-        redirectUrl: `http://localhost:4200/buyer/debts?payment=pending&debtPaymentId=${debtPaymentId}`,
+        redirectUrl: this.buyerRedirect('debts', { payment: 'pending', debtPaymentId }),
       };
     } catch (err: any) {
       this.logger.error(`Error verifying PayOS debt return: ${err.message}`);
       return {
         success: false,
-        redirectUrl: `http://localhost:4200/buyer/debts?payment=error&debtPaymentId=${debtPaymentId}`,
+        redirectUrl: this.buyerRedirect('debts', { payment: 'error', debtPaymentId }),
       };
     }
   }
 
   async handleDebtCancel(debtPaymentId: string, orderCode: number) {
+    const pending = {
+      success: false,
+      redirectUrl: this.buyerRedirect('debts', { payment: 'pending', debtPaymentId }),
+    };
     try {
-      await this.lifecycleHooks?.notifyDebtPayosSettled({
+      if (!this.payos || !this.lifecycleHooks) return pending;
+      const paymentInfo = await this.payos.paymentRequests.get(orderCode);
+      if (!['CANCELLED', 'EXPIRED', 'FAILED'].includes(paymentInfo.status) || paymentInfo.amountPaid !== 0) {
+        return pending;
+      }
+      await this.lifecycleHooks.notifyDebtPayosSettled({
         debtPaymentId,
         outcome: 'FAILED',
         providerReference: orderCode.toString(),
+        amountVnd: paymentInfo.amount,
         reason: 'Người mua hủy thanh toán trên cổng PayOS',
       });
     } catch (err: any) {
       this.logger.error(`Error handling PayOS debt cancel: ${err.message}`);
+      return pending;
     }
     return {
       success: true,
-      redirectUrl: `http://localhost:4200/buyer/debts?cancelled=true&debtPaymentId=${debtPaymentId}`,
+      redirectUrl: this.buyerRedirect('debts', { cancelled: 'true', debtPaymentId }),
     };
   }
 }

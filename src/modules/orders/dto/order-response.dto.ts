@@ -46,6 +46,18 @@ export class VendorOrderResponseDto {
   @ApiProperty({ description: 'Tên hiển thị của nhà cung cấp' })
   vendorDisplayName!: string;
 
+  @ApiProperty({required:false})
+  trackingCode?: string | null;
+
+  @ApiProperty({required:false})
+  createdAt?: string;
+
+  @ApiProperty({required:false})
+  paymentStatus?: string;
+
+  @ApiProperty({required:false})
+  deliveryProvince?: string;
+
   @ApiProperty({ enum: VendorOrderStatus, description: 'Trạng thái xử lý của đơn con' })
   status!: VendorOrderStatus;
 

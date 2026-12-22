@@ -256,6 +256,7 @@ export class DebtSettlementService {
 
       const payables = await tx.payable.findMany({
         where: {
+          id: { in: candidatePayables.map((payable) => payable.id) },
           vendorId: settlement.vendorId,
           availableAmountVnd: { gt: 0n },
           OR: [
@@ -263,6 +264,7 @@ export class DebtSettlementService {
             { dueAt: { lte: periodEndCutoff } },
           ],
         },
+        include: { collectionLot: { select: { status: true } } },
         orderBy: [{ dueAt: 'asc' }, { recognizedAt: 'asc' }, { id: 'asc' }],
       });
 
@@ -270,6 +272,7 @@ export class DebtSettlementService {
 
       let netPayableVnd = 0n;
       for (const payable of payables) {
+        if (payable.collectionLot?.status === 'REVERSED') continue;
         netPayableVnd += payable.availableAmountVnd;
         await tx.settlementItem.create({
           data: {
@@ -576,11 +579,12 @@ export class DebtSettlementService {
       for (const item of settlement.items) {
         const payable = await tx.payable.findUniqueOrThrow({
           where: { id: item.payableId },
+          include: { collectionLot: { select: { status: true } } },
         });
 
         await this.ledger.verifyObligationLedgerConsistency(tx, DebtType.AP, payable.id);
 
-        if (payable.availableAmountVnd < item.amountVnd) {
+        if (payable.collectionLot?.status === 'REVERSED' || payable.availableAmountVnd < item.amountVnd) {
           throw new AppException(
             ErrorCode.SETTLEMENT_HOLD_CHANGED,
             `Số dư khả dụng của AP ${payable.id} (${payable.availableAmountVnd}) không đủ cho dòng bảng kê (${item.amountVnd}), có thể do phát sinh tạm giữ mới`,
@@ -832,13 +836,7 @@ export class DebtSettlementService {
       for (const item of settlement.items) {
         if (item.payable.collectionLotId) {
           const lot = item.payable.collectionLot;
-          if (!lot || lot.eligibleGrossVnd - lot.refundedGrossVnd <= 0n) {
-            throw new AppException(
-              ErrorCode.INSUFFICIENT_COLLECTED_FUNDS,
-              'Khoản phải trả chưa có nguồn tiền thu hợp lệ để chi trả',
-              HttpStatus.CONFLICT,
-            );
-          }
+          if (!lot || lot.vendorEntitlementVnd <= 0n || lot.status === 'REVERSED') continue;
         }
 
         const paidAllocated = item.payoutAllocations

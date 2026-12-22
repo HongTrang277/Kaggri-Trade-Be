@@ -11,7 +11,7 @@ import { CurrentUser } from '../../../common/decorators/current-user.decorator.j
 import { Roles } from '../../../common/decorators/roles.decorator.js';
 import { AppException } from '../../../common/errors/app.exception.js';
 import { ErrorCode } from '../../../common/errors/error-code.js';
-import { UserRole } from '../../../generated/prisma/enums.js';
+import { PaymentProviderCode, UserRole } from '../../../generated/prisma/enums.js';
 import type { AuthenticatedUser } from '../../auth/auth.types.js';
 import { isMockPaymentEnabled } from '../../payments/mock-payment.config.js';
 import {
@@ -45,14 +45,12 @@ export class DevDebtController {
     @RequestId() requestId: string | undefined,
   ) {
     this.assertMockEnabled();
-    if (user.role === UserRole.BUYER) {
-      await this.collection.getBuyerDebtPaymentDetail(user.id, paymentId);
-    }
     return this.collection.resolveDebtPayment(
       paymentId,
       dto.outcome,
       debtActorFromUser(user, requestId),
       dto.reason,
+      { provider: PaymentProviderCode.MOCK, buyerId: user.role === UserRole.BUYER ? user.id : null },
     );
   }
 
