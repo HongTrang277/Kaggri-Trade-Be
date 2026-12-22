@@ -104,7 +104,7 @@ export class BuyerDebtController {
       throw new AppException(ErrorCode.VALIDATION_ERROR, 'Cần xem trước phân bổ trước khi tạo giao dịch', HttpStatus.UNPROCESSABLE_ENTITY);
     }
     if (dto.provider !== 'PAYOS' && !isMockPaymentEnabled(process.env)) {
-      throw new AppException(ErrorCode.MOCK_PAYMENT_DISABLED, 'Thanh toán mô phỏng đang tắt', HttpStatus.FORBIDDEN);
+      throw new AppException(ErrorCode.MOCK_PAYMENT_DISABLED, 'Thanh toán kiểm thử đang tắt', HttpStatus.FORBIDDEN);
     }
     if (dto.provider === 'PAYOS' && !this.payos.isConfigured()) {
       throw new AppException(ErrorCode.PROVIDER_UNAVAILABLE, 'Cổng PayOS chưa được cấu hình', HttpStatus.SERVICE_UNAVAILABLE);

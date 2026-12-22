@@ -5021,7 +5021,7 @@
       "product_name": "Trấu hạt",
       "category": "Phụ phẩm lúa gạo",
       "variety": "Trấu nguyên hạt",
-      "description": "Trấu sạch dùng làm chất đốt, độn chuồng hoặc đệm sinh học.",
+      "description": "Trấu sạch dùng làm chất đốt, độn chuồng hoặc đệm sinh học.\n\nẢnh minh họa Trấu hạt (không chỉnh sửa): Rice husk, GST HBK, phạm vi công cộng, https://commons.wikimedia.org/wiki/File:Rice_husk.jpg. 籾殻 09, Raralu4440, https://commons.wikimedia.org/wiki/File:籾殻_09.jpg, CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/. Rice chaffs, Green, https://commons.wikimedia.org/wiki/File:Rice_chaffs.jpg, CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/.",
       "province_origin": "Đắk Lắk",
       "growing_area": "Khu sản xuất mẫu 04-03 (giả lập)",
       "sale_unit": "kg",
@@ -5035,10 +5035,10 @@
       "storage_conditions": "Nơi khô thoáng",
       "shelf_life": "12 tháng",
       "certification": null,
-      "main_image": "https://upload.wikimedia.org/wikipedia/commons/3/34/Husked_Rice._02.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+      "main_image": "https://upload.wikimedia.org/wikipedia/commons/6/68/Rice_husk.jpg",
       "extra_images": [
-        "https://upload.wikimedia.org/wikipedia/commons/7/73/Husked_Rice._03.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
-        "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/47/Packaging_of_woodfire_made_by_rice_residue.jpg/960px-Packaging_of_woodfire_made_by_rice_residue.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        "https://upload.wikimedia.org/wikipedia/commons/8/83/%E7%B1%BE%E6%AE%BB_09.jpg",
+        "https://upload.wikimedia.org/wikipedia/commons/d/d6/Rice_chaffs.jpg"
       ]
     },
     {
@@ -5048,7 +5048,7 @@
       "product_name": "Cám gạo",
       "category": "Phụ phẩm lúa gạo",
       "variety": "Cám gạo xay xát",
-      "description": "Cám gạo tươi dùng làm thức ăn chăn nuôi, không tạp chất.",
+      "description": "Cám gạo tươi dùng làm thức ăn chăn nuôi, không tạp chất.\n\nẢnh minh họa Cám gạo (không chỉnh sửa): 米ぬか, Raralu4440, https://commons.wikimedia.org/wiki/File:米ぬか.jpg, CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/. Rice bran, Palagiri, https://commons.wikimedia.org/wiki/File:Rice_bran.jpg, CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/.",
       "province_origin": "Đắk Lắk",
       "growing_area": "Khu sản xuất mẫu 04-03 (giả lập)",
       "sale_unit": "kg",
@@ -5062,10 +5062,9 @@
       "storage_conditions": "Nơi khô, tránh nấm mốc",
       "shelf_life": "2–3 tháng",
       "certification": null,
-      "main_image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8c/Crude_Rice_bran_oil.jpg/960px-Crude_Rice_bran_oil.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "main_image": "https://upload.wikimedia.org/wikipedia/commons/8/80/%E7%B1%B3%E3%81%AC%E3%81%8B.jpg",
       "extra_images": [
-        "https://upload.wikimedia.org/wikipedia/commons/3/30/Dune_Aura_Rice_Bran_oil_bottle.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
-        "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bc/Rice_Bran_Oil.jpeg/960px-Rice_Bran_Oil.jpeg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+        "https://upload.wikimedia.org/wikipedia/commons/d/df/Rice_bran.jpg"
       ]
     },
     {

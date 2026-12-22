@@ -42,7 +42,7 @@ export class PayosController {
   @Get('cancel')
   @ApiOperation({ summary: 'Điểm chuyển hướng từ PayOS khi khách bấm Hủy thanh toán' })
   async handleCancel(
-    @Query('orderId') orderId: string,
+    @Query('orderId', ParseUUIDPipe) orderId: string,
     @Query('orderCode') orderCodeStr: string,
     @Res() res: Response,
   ) {

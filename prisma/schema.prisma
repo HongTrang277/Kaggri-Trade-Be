@@ -1,3 +1,61 @@
+model AssistantConversation {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  role UserRole
+  title String
+  archivedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages AssistantMessage[]
+  @@index([userId, updatedAt])
+  @@map("assistant_conversations")
+}
+
+model AssistantMessage {
+  id String @id @default(uuid()) @db.Uuid
+  conversationId String @db.Uuid
+  role String
+  content String
+  status String @default("COMPLETED")
+  clientMessageId String?
+  structuredContent Json?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  conversation AssistantConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  executions AssistantToolExecution[]
+  @@unique([conversationId, clientMessageId])
+  @@index([conversationId, createdAt])
+  @@map("assistant_messages")
+}
+
+model AssistantToolExecution {
+  id String @id @default(uuid()) @db.Uuid
+  messageId String @db.Uuid
+  toolName String
+  status String
+  durationMs Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  message AssistantMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  @@map("assistant_tool_executions")
+}
+
+model AssistantUsageLog {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  requestId String
+  modelName String
+  promptVersion String
+  inputTokens Int
+  outputTokens Int
+  latencyMs Int
+  status String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@map("assistant_usage_logs")
+}
+
 generator client {
   provider     = "prisma-client"
   output       = "../src/generated/prisma"
@@ -132,6 +190,8 @@ enum ProductReviewDecision {
 }
 
 model User {
+  assistantConversations AssistantConversation[]
+  assistantUsage AssistantUsageLog[]
   id              String           @id @default(uuid()) @db.Uuid
   email           String           @unique @db.VarChar(320)
   passwordHash    String           @db.Text
@@ -225,6 +285,12 @@ model VendorProfile {
   salesPaymentPolicies      SalesPaymentPolicyVersion[]
   productPaymentPolicies    ProductPaymentPolicyVersion[]
   collectionLots            CollectionLot[]
+  warehouses                VendorWarehouse[]
+  serviceAreas              VendorServiceArea[]
+  demandForecasts           DemandForecast[]
+  demandHistoryPoints       DemandHistoryPoint[]
+  demandInventoryChecks     VendorDemandInventoryCheck[]
+  demandAccessAuditLogs     DemandAccessAuditLog[]
 
   @@index([approvalStatus])
   @@map("vendor_profiles")
@@ -241,6 +307,7 @@ model Category {
   isActive Boolean @default(true)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  commodities Commodity[]
   revisions ProductRevision[]
   @@index([isActive, displayOrder])
   @@map("categories")
@@ -256,6 +323,7 @@ model Product {
   preorderEnabled Boolean @default(false)
   preorderLeadDays Int?
   importKey String? @unique @db.VarChar(160)
+  catalogItemCode String? @db.VarChar(64)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   vendor VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Restrict)
@@ -268,8 +336,10 @@ model Product {
   orderItems OrderItem[]
   inventoryReservations InventoryReservation[]
   paymentPolicyVersions ProductPaymentPolicyVersion[]
+  priceHistory ProductPriceHistory[]
   @@index([vendorId, visibility])
   @@index([visibility, createdAt])
+  @@index([catalogItemCode])
   @@map("products")
 }
 
@@ -277,6 +347,14 @@ model ProductRevision {
   id String @id @default(uuid()) @db.Uuid
   productId String @db.Uuid
   categoryId String @db.Uuid
+  commodityId String? @db.Uuid
+  varietyId String? @db.Uuid
+  gradeId String? @db.Uuid
+  originProvinceCode String? @db.VarChar(16)
+  warehouseId String? @db.Uuid
+  catalogItemCode String? @db.VarChar(64)
+  processingForm String? @db.VarChar(120)
+  packWeightKg Decimal? @db.Decimal(12, 4)
   revisionNumber Int
   status ProductRevisionStatus @default(DRAFT)
   name String @db.VarChar(200)
@@ -300,13 +378,25 @@ model ProductRevision {
   product Product @relation("ProductRevisions", fields: [productId], references: [id], onDelete: Restrict)
   publishedBy Product? @relation("PublishedRevision")
   category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  commodity Commodity? @relation(fields: [commodityId], references: [id], onDelete: Restrict)
+  commodityVariety CommodityVariety? @relation(fields: [varietyId], references: [id], onDelete: Restrict)
+  productGrade ProductGrade? @relation(fields: [gradeId], references: [id], onDelete: Restrict)
+  originProvinceRef Province? @relation("RevisionOriginProvince", fields: [originProvinceCode], references: [code], onDelete: SetNull)
+  warehouse VendorWarehouse? @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
   images ProductImage[]
   reviews ProductReview[]
   checkoutQuoteItems CheckoutQuoteItem[]
   orderItems OrderItem[]
+  priceHistory ProductPriceHistory[]
   @@unique([productId, revisionNumber])
   @@index([status, submittedAt])
   @@index([categoryId, status])
+  @@index([commodityId, status])
+  @@index([varietyId])
+  @@index([gradeId])
+  @@index([originProvinceCode])
+  @@index([warehouseId])
+  @@index([catalogItemCode])
   @@map("product_revisions")
 }
 
@@ -822,6 +912,7 @@ model OrderItem {
   unitPriceVnd                 BigInt
   quantity                     Decimal                @db.Decimal(18, 3)
   minimumOrderQuantitySnapshot Decimal                @db.Decimal(18, 3)
+  preorderLeadDaysSnapshot      Int?
   lineSubtotalVnd              BigInt
   vendorOrder                  VendorOrder            @relation(fields: [vendorOrderId], references: [id], onDelete: Cascade)
   product                      Product                @relation(fields: [productId], references: [id], onDelete: Restrict)
@@ -1989,4 +2080,425 @@ model CollectionLedgerEntry {
 
   @@index([lotId, occurredAt])
   @@map("collection_ledger")
+}
+
+// ==========================================================================
+// DATA V2: STANDARDIZED CATALOG, GEOGRAPHY, PRICE HISTORY & ANALYTICS
+// ==========================================================================
+
+enum PriceSourceType {
+  EXTERNAL_REFERENCE
+  DEMO_TRANSACTION
+  SIMULATED
+}
+
+enum DataImportRunStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+model Commodity {
+  id              String             @id @default(uuid()) @db.Uuid
+  categoryId      String             @db.Uuid
+  code            String             @unique @db.VarChar(64)
+  name            String             @db.VarChar(150)
+  slug            String             @unique @db.VarChar(160)
+  description     String?            @db.Text
+  defaultSaleUnit SaleUnit           @default(KG)
+  forecastEligible Boolean           @default(true)
+  excludeReason   String?            @db.VarChar(300)
+  displayOrder    Int                @default(0)
+  isActive        Boolean            @default(true)
+  createdAt       DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime           @updatedAt @db.Timestamptz(3)
+  category        Category           @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  varieties       CommodityVariety[]
+  revisions       ProductRevision[]
+  priceReferences MarketPriceReference[]
+  weeklyStats     WeeklyMarketStatistic[]
+
+  @@index([categoryId, isActive, displayOrder])
+  @@map("commodities")
+}
+
+model CommodityVariety {
+  id           String            @id @default(uuid()) @db.Uuid
+  commodityId  String            @db.Uuid
+  code         String            @unique @db.VarChar(64)
+  name         String            @db.VarChar(150)
+  slug         String            @unique @db.VarChar(160)
+  description  String?           @db.Text
+  displayOrder Int               @default(0)
+  isActive     Boolean           @default(true)
+  createdAt    DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime          @updatedAt @db.Timestamptz(3)
+  commodity    Commodity         @relation(fields: [commodityId], references: [id], onDelete: Restrict)
+  revisions    ProductRevision[]
+  priceReferences MarketPriceReference[]
+
+  @@index([commodityId, isActive, displayOrder])
+  @@map("commodity_varieties")
+}
+
+model ProductGrade {
+  id          String            @id @default(uuid()) @db.Uuid
+  code        String            @unique @db.VarChar(32)
+  name        String            @db.VarChar(100)
+  rankOrder   Int               @default(0)
+  description String?           @db.Text
+  isActive    Boolean           @default(true)
+  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime          @updatedAt @db.Timestamptz(3)
+  revisions   ProductRevision[]
+  priceReferences MarketPriceReference[]
+
+  @@index([isActive, rankOrder])
+  @@map("product_grades")
+}
+
+model MarketRegion {
+  code         String                 @id @db.VarChar(16)
+  name         String                 @db.VarChar(120)
+  displayOrder Int                    @default(0)
+  isActive     Boolean                @default(true)
+  createdAt    DateTime               @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime               @updatedAt @db.Timestamptz(3)
+  provinces    Province[]
+  serviceAreas VendorServiceArea[]
+  priceReferences MarketPriceReference[]
+  weeklyStats  WeeklyMarketStatistic[]
+
+  @@map("market_regions")
+}
+
+model Province {
+  code            String                 @id @db.VarChar(16)
+  name            String                 @unique @db.VarChar(120)
+  regionCode      String                 @db.VarChar(16)
+  isActive        Boolean                @default(true)
+  createdAt       DateTime               @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime               @updatedAt @db.Timestamptz(3)
+  region          MarketRegion           @relation(fields: [regionCode], references: [code], onDelete: Restrict)
+  warehouses      VendorWarehouse[]
+  serviceAreas    VendorServiceArea[]
+  revisions       ProductRevision[]      @relation("RevisionOriginProvince")
+  priceReferences MarketPriceReference[]
+
+  @@index([regionCode, isActive])
+  @@map("provinces")
+}
+
+model VendorWarehouse {
+  id           String            @id @default(uuid()) @db.Uuid
+  vendorId     String            @db.Uuid
+  code         String            @db.VarChar(64)
+  name         String            @db.VarChar(200)
+  provinceCode String            @db.VarChar(16)
+  district     String?           @db.VarChar(120)
+  addressLine  String?           @db.VarChar(500)
+  isPrimary    Boolean           @default(false)
+  isActive     Boolean           @default(true)
+  createdAt    DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime          @updatedAt @db.Timestamptz(3)
+  vendor       VendorProfile     @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  province     Province          @relation(fields: [provinceCode], references: [code], onDelete: Restrict)
+  revisions    ProductRevision[]
+
+  @@unique([vendorId, code])
+  @@index([vendorId, isActive])
+  @@index([provinceCode])
+  @@map("vendor_warehouses")
+}
+
+model VendorServiceArea {
+  id               String        @id @default(uuid()) @db.Uuid
+  vendorId         String        @db.Uuid
+  regionCode       String        @db.VarChar(16)
+  provinceCode     String?       @db.VarChar(16)
+  leadTimeDays     Int           @default(2)
+  shippingNote     String?       @db.VarChar(300)
+  isActive         Boolean       @default(true)
+  createdAt        DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime      @updatedAt @db.Timestamptz(3)
+  vendor           VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  region           MarketRegion  @relation(fields: [regionCode], references: [code], onDelete: Restrict)
+  province         Province?     @relation(fields: [provinceCode], references: [code], onDelete: SetNull)
+
+  @@unique([vendorId, regionCode, provinceCode])
+  @@index([vendorId, isActive])
+  @@index([regionCode])
+  @@map("vendor_service_areas")
+}
+
+model ProductPriceHistory {
+  id             String          @id @default(uuid()) @db.Uuid
+  productId      String          @db.Uuid
+  revisionId     String?         @db.Uuid
+  unitPriceVnd   Int
+  saleUnit       SaleUnit
+  effectiveFrom  DateTime        @db.Timestamptz(3)
+  effectiveTo    DateTime?       @db.Timestamptz(3)
+  sourceType     PriceSourceType @default(DEMO_TRANSACTION)
+  sourceRef      String?         @db.VarChar(250)
+  reason         String?         @db.VarChar(300)
+  idempotencyKey String?         @unique @db.VarChar(200)
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  product        Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  revision       ProductRevision? @relation(fields: [revisionId], references: [id], onDelete: SetNull)
+
+  @@index([productId, effectiveFrom])
+  @@index([sourceType, effectiveFrom])
+  @@map("product_price_history")
+}
+
+model MarketPriceReference {
+  id              String            @id @default(uuid()) @db.Uuid
+  catalogItemCode String            @db.VarChar(64)
+  commodityId     String?           @db.Uuid
+  varietyId       String?           @db.Uuid
+  gradeId         String?           @db.Uuid
+  regionCode      String?           @db.VarChar(16)
+  provinceCode    String?           @db.VarChar(16)
+  saleUnit        SaleUnit          @default(KG)
+  priceType       String            @db.VarChar(64)
+  priceVnd        Int
+  minPriceVnd     Int?
+  maxPriceVnd     Int?
+  resolution      String            @db.VarChar(24)
+  observedDate    DateTime          @db.Date
+  publishedDate   DateTime?         @db.Date
+  sourceType      PriceSourceType
+  sourceName      String            @db.VarChar(250)
+  sourceUrl       String?           @db.VarChar(1000)
+  notes           String?           @db.Text
+  sourceKey       String            @unique @db.VarChar(240)
+  ingestedAt      DateTime          @default(now()) @db.Timestamptz(3)
+  commodity       Commodity?        @relation(fields: [commodityId], references: [id], onDelete: SetNull)
+  variety         CommodityVariety? @relation(fields: [varietyId], references: [id], onDelete: SetNull)
+  grade           ProductGrade?     @relation(fields: [gradeId], references: [id], onDelete: SetNull)
+  region          MarketRegion?     @relation(fields: [regionCode], references: [code], onDelete: SetNull)
+  province        Province?         @relation(fields: [provinceCode], references: [code], onDelete: SetNull)
+
+  @@index([catalogItemCode, observedDate])
+  @@index([commodityId, regionCode, observedDate])
+  @@index([sourceType, observedDate])
+  @@map("market_price_references")
+}
+
+model WeeklyMarketStatistic {
+  id                  String          @id @default(uuid()) @db.Uuid
+  catalogItemCode     String          @db.VarChar(64)
+  commodityId         String?         @db.Uuid
+  regionCode          String          @db.VarChar(16)
+  weekStart           DateTime        @db.Date
+  saleUnit            SaleUnit        @default(KG)
+  orderCount          Int             @default(0)
+  totalQuantity       Decimal         @default(0) @db.Decimal(18, 3)
+  grossMerchandiseVnd BigInt          @default(0)
+  avgUnitPriceVnd     Int?
+  minUnitPriceVnd     Int?
+  maxUnitPriceVnd     Int?
+  activeVendorCount   Int             @default(0)
+  sourceType          PriceSourceType @default(DEMO_TRANSACTION)
+  computedAt          DateTime        @default(now()) @db.Timestamptz(3)
+  commodity           Commodity?      @relation(fields: [commodityId], references: [id], onDelete: SetNull)
+  region              MarketRegion    @relation(fields: [regionCode], references: [code], onDelete: Restrict)
+
+  @@unique([catalogItemCode, regionCode, weekStart, sourceType])
+  @@index([commodityId, regionCode, weekStart])
+  @@index([weekStart, sourceType])
+  @@map("weekly_market_statistics")
+}
+
+model DataImportRun {
+  id           String              @id @default(uuid()) @db.Uuid
+  runType      String              @db.VarChar(64)
+  status       DataImportRunStatus @default(RUNNING)
+  targetDb     String              @db.VarChar(120)
+  startedAt    DateTime            @default(now()) @db.Timestamptz(3)
+  finishedAt   DateTime?           @db.Timestamptz(3)
+  summary      Json?
+  errorMessage String?             @db.Text
+
+  @@index([runType, startedAt])
+  @@map("data_import_runs")
+}
+
+// =========================================================================
+// AI-01: DEMAND FORECASTING (DUAL-SCOPE: VENDOR & MARKET)
+// =========================================================================
+
+enum ForecastScope {
+  VENDOR
+  MARKET
+}
+
+enum ForecastLevel {
+  ITEM
+  COMMODITY
+  CATEGORY
+  PLATFORM
+}
+
+enum ForecastRunStatus {
+  RUNNING
+  PUBLISHED
+  FAILED
+  SUPERSEDED
+}
+
+enum DemandForecastStatus {
+  OK
+  LOW_HISTORY
+  INSUFFICIENT_HISTORY
+  UNSUPPORTED_UNIT
+  NO_DATA
+  RESTRICTED
+}
+
+model ForecastRun {
+  id                  String            @id @default(uuid()) @db.Uuid
+  runKey              String            @unique @db.VarChar(180)
+  runType             String            @default("AI01_DEMAND_V2") @db.VarChar(64)
+  status              ForecastRunStatus @default(RUNNING)
+  modelVersion        String            @db.VarChar(120)
+  datasetVersion      String            @db.VarChar(64)
+  datasetInputDigest  String            @db.VarChar(128)
+  originWeekIndex     Int
+  originWeekStart     DateTime          @db.Date
+  historyWeek0        DateTime          @db.Date
+  historyWeekLast     DateTime          @db.Date
+  timezone            String            @default("Asia/Ho_Chi_Minh") @db.VarChar(64)
+  seed                Int
+  isDemoSnapshot      Boolean           @default(true)
+  hasSimulatedData    Boolean           @default(true)
+  selectedMethodsJson Json?
+  metricsSummaryJson  Json?
+  countsJson          Json?
+  checksumsJson       Json?
+  errorMessage        String?           @db.Text
+  startedAt           DateTime          @default(now()) @db.Timestamptz(3)
+  publishedAt         DateTime?         @db.Timestamptz(3)
+  createdAt           DateTime          @default(now()) @db.Timestamptz(3)
+  forecasts           DemandForecast[]
+  historyPoints       DemandHistoryPoint[]
+  inventoryChecks     VendorDemandInventoryCheck[]
+
+  @@index([runType, status, publishedAt])
+  @@index([originWeekStart, status])
+  @@map("forecast_runs")
+}
+
+model DemandForecast {
+  id                         String               @id @default(uuid()) @db.Uuid
+  runId                      String               @db.Uuid
+  scope                      ForecastScope
+  level                      ForecastLevel
+  vendorId                   String?              @db.Uuid
+  vendorName                 String?              @db.VarChar(200)
+  seriesCode                 String               @db.VarChar(120)
+  seriesName                 String               @db.VarChar(200)
+  catalogItemCode            String?              @db.VarChar(64)
+  commodityCode              String?              @db.VarChar(64)
+  categorySlug               String?              @db.VarChar(140)
+  regionCode                 String               @db.VarChar(16)
+  saleUnit                   String               @default("KG") @db.VarChar(16)
+  skuList                    String?              @db.Text
+  originWeekIndex            Int
+  originWeekStart            DateTime             @db.Date
+  horizonH                   Int
+  targetWeekIndex            Int
+  targetWeekStart            DateTime             @db.Date
+  validHistoryWeeks          Int                  @default(0)
+  contributingVendors13wDemo Int                  @default(0)
+  contributingVendors13wAll  Int                  @default(0)
+  status                     DemandForecastStatus
+  statusReason               String?              @db.Text
+  committedQtyKg             Decimal              @default(0) @db.Decimal(18, 3)
+  committedDemoQtyKg         Decimal              @default(0) @db.Decimal(18, 3)
+  committedSimQtyKg          Decimal              @default(0) @db.Decimal(18, 3)
+  p10                        Decimal?             @db.Decimal(18, 3)
+  p50                        Decimal?             @db.Decimal(18, 3)
+  p90                        Decimal?             @db.Decimal(18, 3)
+  lgbP50                     Decimal?             @db.Decimal(18, 3)
+  expectedAdditionalKg       Decimal?             @db.Decimal(18, 3)
+  recent4wAvgKg              Decimal?             @db.Decimal(18, 3)
+  trendDiffKg                Decimal?             @db.Decimal(18, 3)
+  trendPct                   Decimal?             @db.Decimal(10, 2)
+  method                     String               @db.VarChar(64)
+  simulatedSharePct          Decimal              @default(0) @db.Decimal(6, 2)
+  hasSimulatedData           Boolean              @default(true)
+  run                        ForecastRun          @relation(fields: [runId], references: [id], onDelete: Cascade)
+  vendor                     VendorProfile?       @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+
+  @@index([runId, scope, level, regionCode, horizonH])
+  @@index([runId, scope, vendorId, catalogItemCode, regionCode])
+  @@index([runId, scope, catalogItemCode, regionCode])
+  @@index([runId, scope, categorySlug, commodityCode])
+  @@map("demand_forecasts")
+}
+
+model DemandHistoryPoint {
+  id           String         @id @default(uuid()) @db.Uuid
+  runId        String         @db.Uuid
+  scope        ForecastScope
+  level        ForecastLevel
+  vendorId     String?        @db.Uuid
+  seriesCode   String         @db.VarChar(120)
+  regionCode   String         @db.VarChar(16)
+  weekIndex    Int
+  weekStart    DateTime       @db.Date
+  orderedQtyKg Decimal?       @db.Decimal(18, 3)
+  demoQtyKg    Decimal        @default(0) @db.Decimal(18, 3)
+  simQtyKg     Decimal        @default(0) @db.Decimal(18, 3)
+  unmetQtyKg   Decimal        @default(0) @db.Decimal(18, 3)
+  stockoutFlag Boolean        @default(false)
+  run          ForecastRun    @relation(fields: [runId], references: [id], onDelete: Cascade)
+  vendor       VendorProfile? @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+
+  @@index([runId, scope, level, seriesCode, regionCode, weekIndex])
+  @@index([runId, scope, vendorId, seriesCode, regionCode, weekIndex])
+  @@map("demand_history_points")
+}
+
+model VendorDemandInventoryCheck {
+  id                   String        @id @default(uuid()) @db.Uuid
+  runId                String        @db.Uuid
+  vendorId             String        @db.Uuid
+  catalogItemCode      String        @db.VarChar(64)
+  originWeekIndex      Int
+  targetWeekIndex      Int
+  targetWeekStart      DateTime      @db.Date
+  onHandKg             Decimal?      @db.Decimal(18, 3)
+  reservedKg           Decimal?      @db.Decimal(18, 3)
+  availableKg          Decimal?      @db.Decimal(18, 3)
+  activeReservationKg  Decimal?      @db.Decimal(18, 3)
+  committedDemoKg      Decimal       @default(0) @db.Decimal(18, 3)
+  committedSimKg       Decimal       @default(0) @db.Decimal(18, 3)
+  p50Kg                Decimal?      @db.Decimal(18, 3)
+  expectedAdditionalKg Decimal?      @db.Decimal(18, 3)
+  shortfallKg          Decimal?      @db.Decimal(18, 3)
+  inventoryStatus      String        @db.VarChar(64)
+  inventoryNote        String?       @db.Text
+  run                  ForecastRun   @relation(fields: [runId], references: [id], onDelete: Cascade)
+  vendor               VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+
+  @@unique([runId, vendorId, catalogItemCode, targetWeekStart])
+  @@index([runId, vendorId, inventoryStatus])
+  @@map("vendor_demand_inventory_checks")
+}
+
+model DemandAccessAuditLog {
+  id              String        @id @default(uuid()) @db.Uuid
+  adminUserId     String        @db.Uuid
+  vendorId        String        @db.Uuid
+  catalogItemCode String        @db.VarChar(64)
+  action          String        @db.VarChar(64)
+  createdAt       DateTime      @default(now()) @db.Timestamptz(3)
+  vendor          VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+
+  @@index([adminUserId, createdAt])
+  @@index([vendorId, createdAt])
+  @@map("demand_access_audit_logs")
 }

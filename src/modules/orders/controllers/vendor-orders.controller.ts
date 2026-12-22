@@ -1,3 +1,4 @@
+import { ShipOrderDto } from '../dto/vendor-order-actions.dto.js';
 import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator.js';
@@ -92,8 +93,8 @@ export class VendorOrdersController {
   @Post(':vendorOrderId/ship')
   @ApiOperation({ summary: 'Đánh dấu đơn hàng đang giao vận chuyển (SHIPPED)' })
   @ApiDataResponse(VendorOrderResponseDto, 200, 'Đã chuyển trạng thái sang SHIPPED')
-  shipOrder(@CurrentUser() user: AuthenticatedUser, @Param('vendorOrderId') id: string) {
-    return this.vendorOrdersService.shipOrder(user.id, id);
+  shipOrder(@CurrentUser() user: AuthenticatedUser, @Param('vendorOrderId') id: string, @Body() dto: ShipOrderDto) {
+    return this.vendorOrdersService.shipOrder(user.id, id, dto?.trackingCode);
   }
 
   @Post(':vendorOrderId/deliver')

@@ -7,26 +7,20 @@ import {
   BuyerType,
   CheckoutType,
   CreditAccountStatus,
-  CreditApplicationStatus,
   CreditDueAnchor,
   CreditReservationStatus,
   DebtAdjustmentReasonCode,
   DebtAgreementStatus,
   DebtAgreementType,
-  DebtAllocationStatus,
   DebtBucket,
   DebtCollectionStrategy,
-  DebtHoldStatus,
   DebtLedgerEntryType,
   DebtPaymentMode,
   DebtPaymentPurpose,
-  DebtPaymentStatus,
   DebtRecordStatus,
   DebtResponsibility,
   DebtType,
   ExtensionRequestStatus,
-  OrderActorType,
-  OrderFinancialStatus,
   ParentOrderStatus,
   PaymentAttemptStatus,
   PaymentStatus,
@@ -165,55 +159,6 @@ function createStatefulPrismaHarness() {
     debtOutboxEvents: [] as any[],
     debtAuditEvents: [] as any[],
   };
-
-  function cloneState() {
-    return {
-      users: store.users.map((r) => ({ ...r })),
-      vendorProfiles: store.vendorProfiles.map((r) => ({ ...r })),
-      creditBudgets: store.creditBudgets.map((r) => ({ ...r })),
-      creditApplications: store.creditApplications.map((r) => ({ ...r })),
-      creditAccounts: store.creditAccounts.map((r) => ({ ...r })),
-      creditPolicyVersions: store.creditPolicyVersions.map((r) => ({ ...r })),
-      creditReservations: store.creditReservations.map((r) => ({ ...r })),
-      parentOrders: store.parentOrders.map((r) => ({ ...r })),
-      vendorOrders: store.vendorOrders.map((r) => ({ ...r })),
-      orderItems: store.orderItems.map((r) => ({ ...r })),
-      orderStatusHistory: store.orderStatusHistory.map((r) => ({ ...r })),
-      orderIdempotencyRecords: store.orderIdempotencyRecords.map((r) => ({ ...r })),
-      carts: store.carts.map((r) => ({ ...r })),
-      cartItems: store.cartItems.map((r) => ({ ...r })),
-      payments: store.payments.map((r) => ({ ...r })),
-      collectionLots: store.collectionLots.map((r) => ({ ...r })),
-      collectionLedgerEntries: store.collectionLedgerEntries.map((r) => ({ ...r })),
-      paymentAllocations: store.paymentAllocations.map((r) => ({ ...r })),
-      paymentAttempts: store.paymentAttempts.map((r) => ({ ...r })),
-      receivables: store.receivables.map((r) => ({ ...r })),
-      payables: store.payables.map((r) => ({ ...r })),
-      debtLedgerEntries: store.debtLedgerEntries.map((r) => ({ ...r })),
-      debtPayments: store.debtPayments.map((r) => ({ ...r })),
-      debtPaymentAllocations: store.debtPaymentAllocations.map((r) => ({ ...r })),
-      debtHolds: store.debtHolds.map((r) => ({ ...r })),
-      debtAdjustments: store.debtAdjustments.map((r) => ({ ...r })),
-      vendorRecoveries: store.vendorRecoveries.map((r) => ({ ...r })),
-      settlements: store.settlements.map((r) => ({ ...r })),
-      settlementItems: store.settlementItems.map((r) => ({ ...r })),
-      vendorPayouts: store.vendorPayouts.map((r) => ({ ...r })),
-      payoutAllocations: store.payoutAllocations.map((r) => ({ ...r })),
-      vendorBankAccounts: store.vendorBankAccounts.map((r) => ({ ...r })),
-      debtAgreements: store.debtAgreements.map((r) => ({ ...r })),
-      extensionRequests: store.extensionRequests.map((r) => ({ ...r })),
-      dueDateHistory: store.dueDateHistory.map((r) => ({ ...r })),
-      vendorAgreements: store.vendorAgreements.map((r) => ({ ...r })),
-      debtOutboxEvents: store.debtOutboxEvents.map((r) => ({ ...r })),
-      debtAuditEvents: store.debtAuditEvents.map((r) => ({ ...r })),
-    };
-  }
-
-  function restoreState(snapshot: typeof store) {
-    (Object.keys(store) as Array<keyof typeof store>).forEach((k) => {
-      store[k].splice(0, store[k].length, ...snapshot[k]);
-    });
-  }
 
   function matchesWhere(row: any, where: any): boolean {
     if (!where) return true;
@@ -605,6 +550,7 @@ function createStatefulPrismaHarness() {
         }
 
         const record: any = {
+          ...(tableName === 'receivables' ? { paidAmountVnd: 0n } : {}),
           id: data.id ?? nextId(),
           version: 0,
           createdAt: now,
@@ -1219,9 +1165,10 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
   it('TC02 & TC03 / IT02: Reserves within the vendor limit and ignores the legacy platform budget', async () => {
     // Budget remaining = 5M (limit 35M, existing AR 30M), Buyer A limit 50M (AR 30M -> free 20M)
     seedFixtureBudget(35_000_000n);
-    const { polId, accId } = seedActiveBuyerAccount({ buyerId: BUYER_A, limitVnd: 50_000_000n });
+    const { polId } = seedActiveBuyerAccount({ buyerId: BUYER_A, limitVnd: 50_000_000n });
 
     store.receivables.push({
+      paidAmountVnd: 0n,
       id: nextId(),
       buyerId: BUYER_A,
       vendorOrderId: nextId(),
@@ -1278,6 +1225,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
 
     // Fixture A: AR 20M + existing reservation 10M -> available 20M
     store.receivables.push({
+      paidAmountVnd: 0n,
       id: nextId(),
       buyerId: BUYER_A,
       vendorOrderId: nextId(),
@@ -1719,6 +1667,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     // IT09: Create overdue AR 7M
     const arOverdueId = nextId();
     store.receivables.push({
+      paidAmountVnd: 0n,
       id: arOverdueId,
       buyerId: BUYER_A,
       vendorOrderId: seedAcceptedVendorOrder(7_000_000n),
@@ -1815,6 +1764,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
       const id = nextId();
       const due = new Date(Date.now() + dayOffset * 86400_000);
       store.receivables.push({
+        paidAmountVnd: 0n,
         id,
         buyerId: BUYER_A,
         vendorOrderId: seedAcceptedVendorOrder(amt),
@@ -1890,6 +1840,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
   it('TC19, TC21 / IT12: BR-DEBT-011 AR reduction before refund & decision idempotency', async () => {
     const arId = nextId();
     store.receivables.push({
+      paidAmountVnd: 0n,
       id: arId,
       buyerId: BUYER_A,
       vendorOrderId: nextId(),
@@ -2118,9 +2069,9 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
       heldAmountVnd: 0n,
       availableAmountVnd: 8_000_000n,
       finalizedUnpaidAmountVnd: 0n,
-      recognizedAt: new Date(),
-      eligibleAt: new Date(),
-      dueAt: new Date(Date.now() + 7 * 86400_000),
+      recognizedAt: new Date('2026-11-10T00:00:00Z'),
+      eligibleAt: new Date('2026-11-10T00:00:00Z'),
+      dueAt: new Date('2026-11-17T00:00:00Z'),
       version: 0,
     });
     store.debtLedgerEntries.push({
@@ -2132,7 +2083,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
       toBucket: DebtBucket.AVAILABLE,
       movementAmountVnd: 8_000_000n,
       idempotencyKey: `ap_rec:${apId}`,
-      effectiveAt: new Date(),
+      effectiveAt: new Date('2026-11-10T00:00:00Z'),
     });
 
     await settlementService.createVendorBankAccount(VENDOR_AN_USER, {
@@ -2363,11 +2314,12 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
 
   it('TC27 / IT19: Cross-tenant access throws 403 FORBIDDEN for Buyer and Vendor', async () => {
     seedFixtureBudget(100_000_000n);
-    const { polId, accId } = seedActiveBuyerAccount({ buyerId: BUYER_A, limitVnd: 50_000_000n });
+    const { polId } = seedActiveBuyerAccount({ buyerId: BUYER_A, limitVnd: 50_000_000n });
     seedActiveBuyerAccount({ buyerId: BUYER_B, limitVnd: 50_000_000n });
 
     const arA = nextId();
     store.receivables.push({
+      paidAmountVnd: 0n,
       id: arA,
       buyerId: BUYER_A,
       vendorOrderId: nextId(),
@@ -2413,6 +2365,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
   it('TC28 / IT20 & IT21: Ledger mismatch throws 409 LEDGER_MISMATCH and rolls back transaction atomically', async () => {
     const arId = nextId();
     store.receivables.push({
+      paidAmountVnd: 0n,
       id: arId,
       buyerId: BUYER_A,
       vendorOrderId: nextId(),
@@ -2462,7 +2415,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
 
   it('TC31, IT11 (excess unapplied), IT15 (stale revision), & TC27 (order/payment 403): Failed deposit blocks shipping, excess payment records unapplied without negative AR, stale finalize returns 409 STALE_VERSION', async () => {
     seedFixtureBudget(100_000_000n);
-    const { polId, accId } = seedActiveBuyerAccount({ buyerId: BUYER_A, limitVnd: 50_000_000n });
+    const { polId } = seedActiveBuyerAccount({ buyerId: BUYER_A, limitVnd: 50_000_000n });
     seedActiveBuyerAccount({ buyerId: BUYER_B, limitVnd: 50_000_000n });
 
     // TC31: DEPOSIT_ON_RECEIPT with failed deposit -> Vendor cannot readyToShip / ship
@@ -2492,6 +2445,7 @@ describe('Kaggri Trade Debt Module — Comprehensive QA Scenarios (TC01–TC38 &
     // IT11: Excess payment when AR reduced before callback -> appliedAmount=3M, unappliedAmount=2M, AR=0 (never negative)
     const arId = nextId();
     store.receivables.push({
+      paidAmountVnd: 0n,
       id: arId,
       buyerId: BUYER_A,
       vendorOrderId: seedAcceptedVendorOrder(5_000_000n),

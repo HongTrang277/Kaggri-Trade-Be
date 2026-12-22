@@ -27,9 +27,10 @@ const validationDetails = (errors: ValidationError[]): Record<string, string[]> 
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const config = app.get(ConfigService);
   app.setGlobalPrefix('api/v1');
   app.enableCors({
-    origin: ['http://localhost:4200', 'http://127.0.0.1:4200'],
+    origin: config.getOrThrow<string>('CORS_ORIGINS').split(',').filter(Boolean),
     credentials: true,
   });
   app.useGlobalPipes(
@@ -57,7 +58,6 @@ async function bootstrap(): Promise<void> {
   SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, swaggerConfig));
 
   app.enableShutdownHooks();
-  const config = app.get(ConfigService);
   const port = Number(config.getOrThrow<string>('PORT'));
   await app.listen(port, config.get<string>('HOST') ?? '0.0.0.0');
 }

@@ -4,7 +4,6 @@ import { ErrorCode } from '../../../common/errors/error-code.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import type { DebtHold, VendorRecovery } from '../../../generated/prisma/client.js';
 import {
-  DebtAdjustmentReasonCode,
   DebtAgreementStatus,
   DebtBucket,
   DebtHoldStatus,

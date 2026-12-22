@@ -12,9 +12,50 @@ export class CreateCategoryDto {
 }
 export class UpdateCategoryDto extends PartialType(CreateCategoryDto) {}
 
+export class CreateCommodityDto {
+  @ApiProperty() @IsUUID() categoryId!: string;
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(64) code!: string;
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(150) name!: string;
+  @ApiProperty() @IsString() @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/) @MaxLength(160) slug!: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) description?: string;
+  @ApiPropertyOptional({ enum: SaleUnit, default: SaleUnit.KG }) @IsOptional() @IsEnum(SaleUnit) defaultSaleUnit?: SaleUnit;
+  @ApiPropertyOptional({ default: true }) @IsOptional() @IsBoolean() forecastEligible?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(300) excludeReason?: string | null;
+  @ApiPropertyOptional({ default: 0 }) @IsOptional() @IsInt() displayOrder?: number;
+  @ApiPropertyOptional({ default: true }) @IsOptional() @IsBoolean() isActive?: boolean;
+}
+export class UpdateCommodityDto extends PartialType(CreateCommodityDto) {}
+
+export class CreateCommodityVarietyDto {
+  @ApiProperty() @IsUUID() commodityId!: string;
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(64) code!: string;
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(150) name!: string;
+  @ApiProperty() @IsString() @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/) @MaxLength(160) slug!: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) description?: string;
+  @ApiPropertyOptional({ default: 0 }) @IsOptional() @IsInt() displayOrder?: number;
+  @ApiPropertyOptional({ default: true }) @IsOptional() @IsBoolean() isActive?: boolean;
+}
+export class UpdateCommodityVarietyDto extends PartialType(CreateCommodityVarietyDto) {}
+
+export class CreateProductGradeDto {
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(32) code!: string;
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100) name!: string;
+  @ApiPropertyOptional({ default: 0 }) @IsOptional() @IsInt() rankOrder?: number;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2000) description?: string;
+  @ApiPropertyOptional({ default: true }) @IsOptional() @IsBoolean() isActive?: boolean;
+}
+export class UpdateProductGradeDto extends PartialType(CreateProductGradeDto) {}
+
 export class ProductContentDto {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) name!: string;
   @ApiProperty() @IsUUID() categoryId!: string;
+  @ApiPropertyOptional() @IsOptional() @IsUUID() commodityId?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsUUID() varietyId?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsUUID() gradeId?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(16) originProvinceCode?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsUUID() warehouseId?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) processingForm?: string | null;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 4 }) @Min(0.0001) packWeightKg?: number | null;
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(10000) description!: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) originProvince?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) originDistrict?: string;
@@ -54,11 +95,17 @@ export class PageQueryDto {
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit = 20;
   @ApiPropertyOptional() @IsOptional() @IsString() search?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() categoryId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() commodityId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() varietyId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() gradeId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() originProvinceCode?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() regionCode?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() vendorId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() province?: string;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) minPrice?: number;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) maxPrice?: number;
-  @ApiPropertyOptional({ enum: ['newest', 'priceAsc', 'priceDesc'] }) @IsOptional() @IsEnum({ newest: 'newest', priceAsc: 'priceAsc', priceDesc: 'priceDesc' }) sort?: string;
+  @ApiPropertyOptional({ enum: ['newest', 'priceAsc', 'priceDesc', 'stockDesc'] }) @IsOptional() @IsEnum({ newest: 'newest', priceAsc: 'priceAsc', priceDesc: 'priceDesc', stockDesc: 'stockDesc' }) sort?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() certification?: string;
   @ApiPropertyOptional({ enum: ['IN_STOCK', 'PREORDER_AVAILABLE', 'OUT_OF_STOCK'] }) @IsOptional() @IsEnum({ IN_STOCK: 'IN_STOCK', PREORDER_AVAILABLE: 'PREORDER_AVAILABLE', OUT_OF_STOCK: 'OUT_OF_STOCK' }) availability?: string;
   @ApiPropertyOptional() @IsOptional() @Transform(({ value }) => value === 'true' ? true : value === 'false' ? false : value) @IsBoolean() preorderEnabled?: boolean;
   @ApiPropertyOptional({ enum: ProductVisibility }) @IsOptional() @IsEnum(ProductVisibility) visibility?: ProductVisibility;

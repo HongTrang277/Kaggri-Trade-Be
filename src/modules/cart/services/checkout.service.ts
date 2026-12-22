@@ -17,6 +17,7 @@ import type {
 import { SHIPPING_QUOTE_PROVIDER, type ShippingQuoteProvider } from './shipping-quote.provider.js';
 
 interface PreparedItem {
+  originProvince?: string | null;
   cartItemId: string;
   cartItemUpdatedAt?: Date | null;
   productId: string;
@@ -185,6 +186,7 @@ export class CheckoutService {
         .toNumber();
 
       preparedItems.push({
+        originProvince: rev.originProvince,
         cartItemId: item.id,
         cartItemUpdatedAt: item.updatedAt,
         productId: p.id,
@@ -374,7 +376,7 @@ export class CheckoutService {
       const groupMerchandiseSubtotal = vendorItems.reduce((acc, cur) => acc + cur.lineSubtotalVnd, 0);
       const shippingFee = await this.shippingProvider.calculateShippingFee({
         vendorId,
-        items: vendorItems.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+        items: vendorItems.map((i) => ({ productId: i.productId, quantity: i.quantity, unit:i.saleUnitSnapshot, originProvince:i.originProvince })),
         deliveryAddress: {
           province: deliveryAddress.province,
           district: deliveryAddress.district,

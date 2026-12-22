@@ -24,6 +24,9 @@ import { isMockPaymentEnabled } from './modules/payments/mock-payment.config.js'
 import { PaymentsModule } from './modules/payments/payments.module.js';
 import { DebtCoreModule } from './modules/debt-core/debt-core.module.js';
 import { DebtModule } from './modules/debt/debt.module.js';
+import { DevDebtModule } from './modules/debt/dev-debt.module.js';
+import { DemandForecastModule } from './modules/demand-forecast/demand-forecast.module.js';
+import { AssistantModule } from './modules/assistant/assistant.module.js';
 
 @Module({
   imports: [
@@ -42,8 +45,11 @@ import { DebtModule } from './modules/debt/debt.module.js';
     PaymentsModule,
     DebtCoreModule,
     DebtModule,
+    DemandForecastModule,
+    AssistantModule,
     // Simulation routes are not registered at all unless explicitly allowed.
     ConditionalModule.registerWhen(MockPaymentsDevModule, (env) => isMockPaymentEnabled(env)),
+    ConditionalModule.registerWhen(DevDebtModule, (env) => isMockPaymentEnabled(env)),
   ],
   controllers: [AppController],
   providers: [

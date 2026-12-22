@@ -11,6 +11,9 @@ import {
   OrderActorType,
   OrderFinancialStatus,
   ParentOrderStatus,
+  PaymentAttemptStatus,
+  PaymentProviderCode,
+  PaymentSummaryStatus,
   PaymentStatus,
   VendorOrderStatus,
 } from '../../../generated/prisma/enums.js';
@@ -262,6 +265,7 @@ export class OrdersService {
               unitPriceVnd: BigInt(item.unitPriceVnd),
               quantity: item.quantity,
               minimumOrderQuantitySnapshot: item.minimumOrderQuantitySnapshot,
+              preorderLeadDaysSnapshot: isStock ? null : item.preorderLeadDaysAtOrder ?? null,
               lineSubtotalVnd: BigInt(item.lineSubtotalVnd),
             },
           });
@@ -361,6 +365,7 @@ export class OrdersService {
           vendorOrders: {
             include: {
               vendor: { select: { id: true, displayName: true } },
+              statusHistory: { where: { newStatus: 'SHIPPED' }, select: { reason: true }, take: 1 },
               items: true,
             },
           },
@@ -387,6 +392,7 @@ export class OrdersService {
         vendorOrders: {
           include: {
             vendor: { select: { id: true, displayName: true } },
+              statusHistory: { where: { newStatus: 'SHIPPED' }, select: { reason: true }, take: 1 },
             items: true,
           },
         },
@@ -467,7 +473,12 @@ export class OrdersService {
   /**
    * Buyer tự hủy đơn hàng (chỉ khi đơn chưa thanh toán hoặc đang chờ Vendor confirm).
    */
-  async cancelOrderByBuyer(buyerId: string, orderId: string, dto?: CancelOrderDto): Promise<ParentOrderResponseDto> {
+  async cancelOrderByBuyer(
+    buyerId: string,
+    orderId: string,
+    dto?: CancelOrderDto,
+    verifiedPayosCancellation?: { attemptId: string; reference: string; amountVnd: bigint },
+  ): Promise<ParentOrderResponseDto> {
     return this.prisma.$transaction(async (tx) => {
       await lockParentOrder(tx, orderId);
       const order = await tx.parentOrder.findUnique({
@@ -495,6 +506,24 @@ export class OrdersService {
           `Đơn hàng đang ở trạng thái "${order.status}", người mua không thể hủy trực tiếp`,
           HttpStatus.BAD_REQUEST,
         );
+      }
+
+      if (verifiedPayosCancellation) {
+        const attempt = await tx.paymentAttempt.findFirst({
+          where: {
+            id: verifiedPayosCancellation.attemptId,
+            provider: PaymentProviderCode.PAYOS,
+            providerReference: verifiedPayosCancellation.reference,
+            amountVnd: verifiedPayosCancellation.amountVnd,
+            status: PaymentAttemptStatus.PENDING,
+            payment: { parentOrderId: orderId, buyerId, status: PaymentSummaryStatus.PENDING, successfulAttemptId: null },
+          },
+          select: { id: true },
+        });
+        if (!attempt || order.paymentStatus === PaymentStatus.PARTIALLY_PAID ||
+          (order.status !== ParentOrderStatus.PENDING_PAYMENT && order.status !== ParentOrderStatus.READY_FOR_PAYMENT)) {
+          throw new AppException(ErrorCode.INVALID_PAYMENT_TRANSITION, 'Giao dịch PayOS đã thay đổi, không thể hủy đơn', HttpStatus.CONFLICT);
+        }
       }
 
       // Cập nhật trạng thái sang CANCELLED
@@ -541,6 +570,7 @@ export class OrdersService {
           vendorOrders: {
             include: {
               vendor: { select: { id: true, displayName: true } },
+              statusHistory: { where: { newStatus: 'SHIPPED' }, select: { reason: true }, take: 1 },
               items: true,
             },
           },
@@ -579,6 +609,7 @@ export class OrdersService {
           vendorOrders: {
             include: {
               vendor: { select: { id: true, displayName: true } },
+              statusHistory: { where: { newStatus: 'SHIPPED' }, select: { reason: true }, take: 1 },
               items: true,
             },
           },
@@ -605,6 +636,7 @@ export class OrdersService {
         vendorOrders: {
           include: {
             vendor: { select: { id: true, displayName: true } },
+              statusHistory: { where: { newStatus: 'SHIPPED' }, select: { reason: true }, take: 1 },
             items: true,
           },
         },
@@ -680,6 +712,7 @@ export class OrdersService {
           vendorOrders: {
             include: {
               vendor: { select: { id: true, displayName: true } },
+              statusHistory: { where: { newStatus: 'SHIPPED' }, select: { reason: true }, take: 1 },
               items: true,
             },
           },
@@ -726,6 +759,7 @@ export class OrdersService {
         requiredUpfrontTotalVnd: Number(vo.requiredUpfrontTotalVnd ?? 0),
         creditAmountVnd: Number(vo.creditAmountVnd ?? 0),
         confirmedAt: vo.confirmedAt ? vo.confirmedAt.toISOString() : null,
+        trackingCode: vo.statusHistory?.[0]?.reason?.match(/^Mã vận đơn: (.+)$/)?.[1] ?? null,
         shippedAt: vo.shippedAt ? vo.shippedAt.toISOString() : null,
         deliveredAt: vo.deliveredAt ? vo.deliveredAt.toISOString() : null,
         acceptedAt: vo.acceptedAt ? vo.acceptedAt.toISOString() : null,

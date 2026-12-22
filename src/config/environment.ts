@@ -25,6 +25,20 @@ const positiveInteger = (environment: Environment, key: string, fallback: number
 
 const SUPPORTED_PAYMENT_PROVIDERS = ['MOCK'];
 
+function httpOrigin(key: string, value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`${key} must contain valid HTTP(S) origins`);
+  }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
+      url.pathname !== '/' || url.search || url.hash || url.hostname.includes('*')) {
+    throw new Error(`${key} must contain valid HTTP(S) origins`);
+  }
+  return url.origin;
+}
+
 export function validateEnvironment(environment: Environment): Environment {
   const paymentProvider = environment.PAYMENT_PROVIDER ?? 'MOCK';
   if (!SUPPORTED_PAYMENT_PROVIDERS.includes(paymentProvider)) {
@@ -44,6 +58,30 @@ export function validateEnvironment(environment: Environment): Environment {
     throw new Error('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be different');
   }
 
+  const port = positiveInteger(environment, 'PORT', 3000);
+  const isProduction = environment.NODE_ENV === 'production';
+  const demoEnabled = !isProduction && environment.DEMO_FIXTURES_ENABLED === 'true';
+  const apiUrl = environment.API_PUBLIC_URL?.trim();
+  const frontendUrl = environment.FRONTEND_URL?.trim();
+  const hasPayosCredentials = ['PAYOS_CLIENT_ID', 'PAYOS_API_KEY', 'PAYOS_CHECKSUM_KEY']
+    .every((key) => environment[key]?.trim());
+  if (isProduction && hasPayosCredentials && (!apiUrl || !frontendUrl)) {
+    throw new Error('API_PUBLIC_URL and FRONTEND_URL are required when PayOS is enabled in production');
+  }
+  const publicApiOrigin = apiUrl ? httpOrigin('API_PUBLIC_URL', apiUrl) : isProduction ? undefined : `http://localhost:${port}`;
+  const frontendOrigin = frontendUrl ? httpOrigin('FRONTEND_URL', frontendUrl) : isProduction ? undefined : `http://localhost:${demoEnabled ? 4300 : 4200}`;
+  const corsOrigins = environment.CORS_ORIGINS === undefined
+    ? [
+      ...(isProduction ? [] : [
+        'http://localhost:4200', 'http://127.0.0.1:4200',
+        'http://localhost:8081', 'http://127.0.0.1:8081',
+      ]),
+      ...(demoEnabled ? ['http://localhost:4300', 'http://127.0.0.1:4300'] : []),
+      ...(frontendOrigin ? [frontendOrigin] : []),
+    ]
+    : environment.CORS_ORIGINS.split(',').map((item) => item.trim()).filter(Boolean)
+      .map((item) => httpOrigin('CORS_ORIGINS', item));
+
   return {
     ...environment,
     DATABASE_URL: requireValue(environment, 'DATABASE_URL'),
@@ -51,7 +89,10 @@ export function validateEnvironment(environment: Environment): Environment {
     JWT_REFRESH_SECRET: refreshSecret,
     JWT_ACCESS_TTL_SECONDS: String(positiveInteger(environment, 'JWT_ACCESS_TTL_SECONDS', 900)),
     JWT_REFRESH_TTL_SECONDS: String(positiveInteger(environment, 'JWT_REFRESH_TTL_SECONDS', 604800)),
-    PORT: String(positiveInteger(environment, 'PORT', 3000)),
+    PORT: String(port),
+    API_PUBLIC_URL: publicApiOrigin,
+    FRONTEND_URL: frontendOrigin,
+    CORS_ORIGINS: [...new Set(corsOrigins)].join(','),
     PRIVATE_STORAGE_DIR: environment.PRIVATE_STORAGE_DIR ?? 'storage/private',
     AGREEMENT_TEMPLATE_VERSION: environment.AGREEMENT_TEMPLATE_VERSION ?? '1.0',
     SIGNING_SESSION_TTL_MINUTES: String(

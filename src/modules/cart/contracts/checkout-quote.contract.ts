@@ -23,6 +23,7 @@ export interface ContractQuoteItem {
   minimumOrderQuantitySnapshot: Prisma.Decimal;
   lineSubtotalVnd: number;
   availabilityAtPreview: CheckoutType;
+  preorderLeadDaysAtOrder?: number | null;
   sourceCartItemId?: string | null;
   sourceCartItemUpdatedAt?: Date | null;
 }
@@ -199,6 +200,9 @@ export class CheckoutQuoteContractService {
             HttpStatus.CONFLICT,
           );
         }
+        item.preorderLeadDaysAtOrder = product.preorderLeadDays;
+        const groupedItem = quote.vendorGroups.flatMap((group) => group.items).find((entry) => entry.id === item.id);
+        if (groupedItem) groupedItem.preorderLeadDaysAtOrder = product.preorderLeadDays;
       }
     }
 
