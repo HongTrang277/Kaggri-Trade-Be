@@ -56,7 +56,25 @@ npm test -- --watch=false
 ```
 
 Script smoke tạo và hoàn tất thêm một đơn nhiều nhà cung cấp trên database demo, kiểm tra idempotency và phân quyền. Script setup có thể chạy lại để bổ sung dữ liệu seed còn thiếu. Các module quản lý có dữ liệu mô phỏng cũ nằm ngoài luồng trình diễn chính đã được giảm bớt trên menu. Chi phí giao vận và thanh toán trong bản demo là mô phỏng.
-# AI-01 và AI-03
+
+## Chuẩn bị Data V2
+
+Sau `pbl6:setup`, giữ PostgreSQL demo hoạt động và chạy các lệnh sau tại Backend:
+
+```powershell
+npm run pbl6:v2:backup
+npm run pbl6:v2:migrate
+npm run pbl6:v2:seed
+npm run pbl6:v2:prices
+python -m pip install -r forecasting/requirements.txt
+npm run pbl6:v2:dataset
+npm run pbl6:v2:validate
+npm run ai01:run
+```
+
+Các script V2 sử dụng database PBL6 riêng. Dữ liệu 156 tuần và kết quả huấn luyện được tạo tại máy, từ mã nguồn và dữ liệu seed trong repo. Sau khi hoàn tất, khởi động lại Backend nếu cần.
+
+## AI-01 và AI-03
 
 Mô hình nhu cầu và các tệp dự báo có thể tái tạo từ DB PBL6. Sau khi chuẩn bị Data V2 và cài thư viện trong `forecasting/requirements.txt`, chạy `npm run ai01:run` để dựng dữ liệu thực nghiệm, huấn luyện, đánh giá và công bố kết quả.
 
