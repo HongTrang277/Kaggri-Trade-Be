@@ -4998,7 +4998,7 @@
     "importKey": "collected-demo:SP0186",
     "vendorLabel": "VND033",
     "mainImage": {
-      "url": "https://upload.wikimedia.org/wikipedia/commons/3/34/Husked_Rice._02.jpg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/6/68/Rice_husk.jpg",
       "availability": "NOT_CHECKED",
       "contentReview": "PENDING",
       "licenseReview": "PENDING",
@@ -5006,14 +5006,14 @@
     },
     "extraImages": [
       {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/7/73/Husked_Rice._03.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/8/83/%E7%B1%BE%E6%AE%BB_09.jpg",
         "availability": "NOT_CHECKED",
         "contentReview": "PENDING",
         "licenseReview": "PENDING",
         "usableForPublication": false
       },
       {
-        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/47/Packaging_of_woodfire_made_by_rice_residue.jpg/960px-Packaging_of_woodfire_made_by_rice_residue.jpg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/d/d6/Rice_chaffs.jpg",
         "availability": "NOT_CHECKED",
         "contentReview": "PENDING",
         "licenseReview": "PENDING",
@@ -5025,7 +5025,7 @@
     "importKey": "collected-demo:SP0187",
     "vendorLabel": "VND033",
     "mainImage": {
-      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8c/Crude_Rice_bran_oil.jpg/960px-Crude_Rice_bran_oil.jpg",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/8/80/%E7%B1%B3%E3%81%AC%E3%81%8B.jpg",
       "availability": "NOT_CHECKED",
       "contentReview": "PENDING",
       "licenseReview": "PENDING",
@@ -5033,14 +5033,7 @@
     },
     "extraImages": [
       {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/3/30/Dune_Aura_Rice_Bran_oil_bottle.jpg",
-        "availability": "NOT_CHECKED",
-        "contentReview": "PENDING",
-        "licenseReview": "PENDING",
-        "usableForPublication": false
-      },
-      {
-        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bc/Rice_Bran_Oil.jpeg/960px-Rice_Bran_Oil.jpeg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/d/df/Rice_bran.jpg",
         "availability": "NOT_CHECKED",
         "contentReview": "PENDING",
         "licenseReview": "PENDING",
