@@ -15,12 +15,14 @@ import {
   PaymentProviderCode,
   PaymentSummaryStatus,
   PaymentStatus,
+  RecurringOccurrenceStatus,
   VendorOrderStatus,
 } from '../../../generated/prisma/enums.js';
 import { CheckoutQuoteContractService } from '../../cart/contracts/checkout-quote.contract.js';
 import { CreditReservationService, type ReserveForOrderParams } from '../../debt-core/credit-reservation.service.js';
 import { DebtCheckoutService } from '../../debt-core/debt-checkout.service.js';
 import { OrderPaymentLifecycleHooks } from '../contracts/order-payment-lifecycle.js';
+import { toDbDate, vietnamToday } from '../../../common/utils/vietnam-date.js';
 import type { CancelOrderDto } from '../dto/vendor-order-actions.dto.js';
 import type { CreateOrderDto } from '../dto/create-order.dto.js';
 import type { OrderQueryDto } from '../dto/order-query.dto.js';
@@ -205,6 +207,25 @@ export class OrdersService {
         },
       });
 
+      // Đơn định kỳ: chốt kỳ giao nguyên tử để mỗi kỳ chỉ sinh tối đa một đơn, kể cả khi có nhiều báo giá song song.
+      if (quote.recurringOccurrenceId) {
+        const claimed = await tx.recurringOrderOccurrence.updateMany({
+          where: {
+            id: quote.recurringOccurrenceId,
+            status: RecurringOccurrenceStatus.AWAITING_BUYER,
+            deliveryDate: { gt: toDbDate(vietnamToday(now)) },
+          },
+          data: { status: RecurringOccurrenceStatus.ORDERED, parentOrderId: parentOrder.id },
+        });
+        if (claimed.count !== 1) {
+          throw new AppException(
+            ErrorCode.CONFLICT,
+            'Kỳ giao định kỳ này đã được đặt, bỏ qua hoặc quá hạn xác nhận',
+            HttpStatus.CONFLICT,
+          );
+        }
+      }
+
       // Tạo các VendorOrder và OrderItems
       const initialVendorStatus = !isStock
         ? VendorOrderStatus.AWAITING_CONFIRMATION
@@ -300,8 +321,8 @@ export class OrdersService {
       // Đánh dấu CheckoutQuote đã được sử dụng
       await this.quoteContract.markQuoteConsumed(quote.id, tx);
 
-      // Gỡ các sản phẩm đã mua khỏi Giỏ hàng của Buyer
-      const cart = await tx.cart.findUnique({ where: { buyerId } });
+      // Gỡ các sản phẩm đã mua khỏi Giỏ hàng của Buyer (đơn định kỳ không lấy hàng từ giỏ)
+      const cart = quote.recurringOccurrenceId ? null : await tx.cart.findUnique({ where: { buyerId } });
       if (cart) {
         const productIds = quote.items.map((i) => i.productId);
         await tx.cartItem.deleteMany({
