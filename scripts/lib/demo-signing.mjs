@@ -8,6 +8,7 @@ import { parse } from 'dotenv';
 
 export const PBL6_SIGNING = { envFile: '.env.pbl6-demo', serviceEnvFile: '.env.signing-pbl6', directory: 'storage/pbl6/signing', port: 3190 };
 export const DEV_DEMO_SIGNING = { envFile: '.env.demo', serviceEnvFile: '.env.signing-demo', directory: 'storage/demo/signing', port: 3191 };
+export const CLOUD_SIGNING = { envFile: '.env.pbl6-cloud', serviceEnvFile: '.env.signing-pbl6-cloud', directory: 'storage/pbl6-cloud/signing', port: 3192 };
 
 const lines = (values) => Object.entries(values).map(([key, value]) => `${key}=${value}\n`).join('');
 

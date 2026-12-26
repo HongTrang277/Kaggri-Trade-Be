@@ -2,6 +2,8 @@
 
 Ngày cập nhật: 06/11/2026.
 
+> **Từ 26/12/2026 hãy dùng bản mới:** [Chạy bản demo dùng chung dữ liệu trên cloud](pbl6-cloud.md). Database `kaggri_dev_demo` trong tài liệu này giữ dữ liệu cũ và chưa có bảng cho đơn định kỳ và ký số.
+
 ## 1. Môi trường sẽ sử dụng
 
 - Backend: NestJS, chạy trên máy của mỗi thành viên.

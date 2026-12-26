@@ -27,6 +27,7 @@
     "pbl6:setup": "node scripts/pbl6.mjs setup",
     "pbl6:smoke": "node scripts/pbl6-smoke.mjs",
     "pbl6:start": "node scripts/pbl6.mjs start",
+    "pbl6:cloud": "node scripts/pbl6-cloud.mjs",
     "pbl6:v2:audit": "node scripts/pbl6-v2-audit.mjs",
     "pbl6:v2:plan": "node scripts/pbl6-v2-plan.mjs",
     "pbl6:v2:backup": "node scripts/pbl6-v2-backup.mjs",
