@@ -221,6 +221,45 @@ describe('OrdersService', () => {
     expect(prisma.$transaction).toHaveBeenCalled();
   });
 
+  it('đơn định kỳ: chốt kỳ giao trong transaction và không đụng tới giỏ hàng', async () => {
+    const { service, prisma, quoteContract } = makeService();
+    prisma.orderIdempotencyRecord.findUnique.mockResolvedValue(null);
+    quoteContract.validateQuoteForOrderCreation.mockResolvedValue({ ...sampleStockQuote, recurringOccurrenceId: 'occ-1' });
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const cartFindUnique = vi.fn();
+    const run = prisma.$transaction.getMockImplementation();
+    prisma.$transaction.mockImplementation((cb: any) =>
+      run((tx: any) => cb({ ...tx, recurringOrderOccurrence: { updateMany }, cart: { findUnique: cartFindUnique } })),
+    );
+    vi.spyOn(service, 'getBuyerOrderDetail').mockResolvedValue({ id: 'po-1' } as any);
+
+    await service.createOrder('b-1', 'idem-recurring', { checkoutQuoteId: 'quote-stock-1' });
+
+    expect(updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: 'occ-1', status: 'AWAITING_BUYER' }),
+        data: { status: 'ORDERED', parentOrderId: 'po-1' },
+      }),
+    );
+    expect(cartFindUnique).not.toHaveBeenCalled();
+  });
+
+  it('đơn định kỳ: từ chối khi kỳ giao đã được đặt, bỏ qua hoặc quá hạn', async () => {
+    const { service, prisma, quoteContract, reservationService } = makeService();
+    prisma.orderIdempotencyRecord.findUnique.mockResolvedValue(null);
+    quoteContract.validateQuoteForOrderCreation.mockResolvedValue({ ...sampleStockQuote, recurringOccurrenceId: 'occ-1' });
+    const run = prisma.$transaction.getMockImplementation();
+    prisma.$transaction.mockImplementation((cb: any) =>
+      run((tx: any) => cb({ ...tx, recurringOrderOccurrence: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) } })),
+    );
+
+    await expect(service.createOrder('b-1', 'idem-recurring', { checkoutQuoteId: 'quote-stock-1' })).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    expect(reservationService.reserveStock).not.toHaveBeenCalled();
+    expect(quoteContract.markQuoteConsumed).not.toHaveBeenCalled();
+  });
+
   it('xử lý Idempotency Key: trả về đơn đã tạo nếu lặp lại cùng key và payload', async () => {
     const { service, prisma } = makeService();
 

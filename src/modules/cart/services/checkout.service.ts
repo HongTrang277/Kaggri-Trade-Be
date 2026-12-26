@@ -16,9 +16,17 @@ import type {
 } from '../dto/checkout-response.dto.js';
 import { SHIPPING_QUOTE_PROVIDER, type ShippingQuoteProvider } from './shipping-quote.provider.js';
 
+const PRODUCT_INCLUDE = {
+  vendor: { select: { id: true, displayName: true, userId: true } },
+  publishedRevision: { include: { category: true } },
+  inventory: true,
+} satisfies Prisma.ProductInclude;
+
+type CheckoutProduct = Prisma.ProductGetPayload<{ include: typeof PRODUCT_INCLUDE }>;
+
 interface PreparedItem {
   originProvince?: string | null;
-  cartItemId: string;
+  cartItemId: string | null;
   cartItemUpdatedAt?: Date | null;
   productId: string;
   vendorId: string;
@@ -70,15 +78,7 @@ export class CheckoutService {
 
       itemsToProcess = await this.prisma.cartItem.findMany({
         where: { id: { in: uniqueIds }, cartId: cart.id },
-        include: {
-          product: {
-            include: {
-              vendor: { select: { id: true, displayName: true, userId: true } },
-              publishedRevision: { include: { category: true } },
-              inventory: true,
-            },
-          },
-        },
+        include: { product: { include: PRODUCT_INCLUDE } },
       });
 
       if (itemsToProcess.length !== uniqueIds.length) {
@@ -91,15 +91,7 @@ export class CheckoutService {
     } else {
       itemsToProcess = await this.prisma.cartItem.findMany({
         where: { cartId: cart.id },
-        include: {
-          product: {
-            include: {
-              vendor: { select: { id: true, displayName: true, userId: true } },
-              publishedRevision: { include: { category: true } },
-              inventory: true,
-            },
-          },
-        },
+        include: { product: { include: PRODUCT_INCLUDE } },
       });
 
       if (itemsToProcess.length === 0) {
@@ -111,96 +103,7 @@ export class CheckoutService {
     const preparedItems: PreparedItem[] = [];
 
     for (const item of itemsToProcess) {
-      const p = item.product;
-      const rev = p.publishedRevision;
-      const vendor = p.vendor;
-
-      if (p.visibility !== ProductVisibility.ACTIVE || !rev) {
-        throw new AppException(
-          ErrorCode.PRODUCT_NOT_AVAILABLE,
-          `Sản phẩm "${rev?.name || p.sku}" hiện không khả dụng để thanh toán`,
-          HttpStatus.CONFLICT,
-        );
-      }
-
-      if (!rev.category.isActive) {
-        throw new AppException(
-          ErrorCode.PRODUCT_NOT_AVAILABLE,
-          `Danh mục của sản phẩm "${rev.name}" đã ngừng hoạt động`,
-          HttpStatus.CONFLICT,
-        );
-      }
-
-      // Kiểm tra tư cách bán của Vendor
-      const elig = await this.eligibility.getEligibility(vendor.userId);
-      if (!elig.eligible) {
-        throw new AppException(
-          ErrorCode.VENDOR_NOT_ELIGIBLE,
-          `Nhà cung cấp "${vendor.displayName || 'Nhà cung cấp'}" hiện không đủ điều kiện bán hàng`,
-          HttpStatus.FORBIDDEN,
-        );
-      }
-
-      // Kiểm tra đơn vị bán và MOQ bằng Decimal
-      const requestedQtyDec = new Prisma.Decimal(item.quantity);
-      const moqDec = new Prisma.Decimal(rev.minimumOrderQuantity);
-
-      if (requestedQtyDec.lt(moqDec)) {
-        throw new AppException(
-          ErrorCode.MINIMUM_ORDER_QUANTITY_NOT_MET,
-          `Sản phẩm "${rev.name}" yêu cầu số lượng đặt hàng tối thiểu là ${moqDec.toString()} ${rev.saleUnit}`,
-          HttpStatus.BAD_REQUEST,
-        );
-      }
-
-      if (!this.validateQuantityPrecision(rev.saleUnit, requestedQtyDec)) {
-        throw new AppException(
-          ErrorCode.INVALID_QUANTITY,
-          `Đơn vị ${rev.saleUnit} của sản phẩm "${rev.name}" yêu cầu số lượng hợp lệ`,
-          HttpStatus.BAD_REQUEST,
-        );
-      }
-
-      // Phân loại tồn kho khả dụng bằng Decimal (tránh lỗi làm tròn số thực)
-      const onHandDec = p.inventory?.onHandQuantity ? new Prisma.Decimal(p.inventory.onHandQuantity) : new Prisma.Decimal(0);
-      const reservedDec = p.inventory?.reservedQuantity ? new Prisma.Decimal(p.inventory.reservedQuantity) : new Prisma.Decimal(0);
-      const availableStockDec = Prisma.Decimal.max(new Prisma.Decimal(0), onHandDec.sub(reservedDec));
-
-      let classification: CheckoutType;
-      if (availableStockDec.gte(requestedQtyDec)) {
-        classification = CheckoutType.IN_STOCK;
-      } else if (p.preorderEnabled) {
-        classification = CheckoutType.PREORDER;
-      } else {
-        throw new AppException(
-          ErrorCode.INSUFFICIENT_STOCK,
-          `Sản phẩm "${rev.name}" không đủ tồn kho khả dụng và không hỗ trợ đặt hàng trước`,
-          HttpStatus.CONFLICT,
-        );
-      }
-
-      // Tính thành tiền dòng sản phẩm làm tròn HALF_UP
-      const lineSubtotal = new Prisma.Decimal(rev.unitPriceVnd)
-        .times(requestedQtyDec)
-        .toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP)
-        .toNumber();
-
-      preparedItems.push({
-        originProvince: rev.originProvince,
-        cartItemId: item.id,
-        cartItemUpdatedAt: item.updatedAt,
-        productId: p.id,
-        vendorId: vendor.id,
-        vendorDisplayName: vendor.displayName || 'Nhà cung cấp',
-        publishedRevisionId: rev.id,
-        productNameSnapshot: rev.name,
-        saleUnitSnapshot: rev.saleUnit,
-        unitPriceVnd: rev.unitPriceVnd,
-        quantity: requestedQtyDec.toNumber(),
-        minimumOrderQuantitySnapshot: moqDec.toNumber(),
-        lineSubtotalVnd: lineSubtotal,
-        availabilityAtPreview: classification,
-      });
+      preparedItems.push(await this.prepareItem(item.product, item.quantity, item));
     }
 
     // Nhóm theo CheckoutType: IN_STOCK và PREORDER
@@ -227,6 +130,36 @@ export class CheckoutService {
       quotes: createdQuotes,
       totalQuotes: createdQuotes.length,
     };
+  }
+
+  /**
+   * Kiểm tra sản phẩm có thể đặt với số lượng này (chưa xét tồn kho). Dùng khi lập lịch định kỳ.
+   */
+  async assertOrderable(productId: string, quantity: number | Prisma.Decimal) {
+    const product = await this.getProduct(productId);
+    const rev = await this.assertSellable(product, new Prisma.Decimal(quantity));
+    return { product, revision: rev };
+  }
+
+  /**
+   * Kiểm tra sản phẩm theo giá và tồn kho hiện tại mà không tạo báo giá; ném lỗi nếu chưa đặt được.
+   */
+  async checkProduct(productId: string, quantity: number | Prisma.Decimal): Promise<void> {
+    await this.prepareItem(await this.getProduct(productId), quantity);
+  }
+
+  /**
+   * Tạo báo giá cho một kỳ giao của đơn định kỳ, lấy giá, tồn kho và phí vận chuyển tại thời điểm gọi.
+   */
+  async createRecurringQuote(
+    buyerId: string,
+    input: { occurrenceId: string; productId: string; quantity: Prisma.Decimal; deliveryAddress: DeliveryAddressDto },
+  ): Promise<CheckoutQuoteResponseDto> {
+    const item = await this.prepareItem(await this.getProduct(input.productId), input.quantity);
+    const expiresAt = new Date(Date.now() + this.quoteTtlMinutes * 60 * 1000);
+    return this.prisma.$transaction((tx) =>
+      this.createQuoteRecord(tx, buyerId, item.availabilityAtPreview, [item], input.deliveryAddress, expiresAt, input.occurrenceId),
+    );
   }
 
   /**
@@ -343,6 +276,113 @@ export class CheckoutService {
     };
   }
 
+  private async getProduct(productId: string): Promise<CheckoutProduct> {
+    const product = await this.prisma.product.findUnique({ where: { id: productId }, include: PRODUCT_INCLUDE });
+    if (!product) throw new AppException(ErrorCode.PRODUCT_NOT_FOUND, 'Không tìm thấy sản phẩm', HttpStatus.NOT_FOUND);
+    return product;
+  }
+
+  /** Kiểm tra hiển thị, danh mục, tư cách bán của Vendor, MOQ và đơn vị bán. */
+  private async assertSellable(p: CheckoutProduct, requestedQtyDec: Prisma.Decimal) {
+    const rev = p.publishedRevision;
+
+    if (p.visibility !== ProductVisibility.ACTIVE || !rev) {
+      throw new AppException(
+        ErrorCode.PRODUCT_NOT_AVAILABLE,
+        `Sản phẩm "${rev?.name || p.sku}" hiện không khả dụng để thanh toán`,
+        HttpStatus.CONFLICT,
+      );
+    }
+
+    if (!rev.category.isActive) {
+      throw new AppException(
+        ErrorCode.PRODUCT_NOT_AVAILABLE,
+        `Danh mục của sản phẩm "${rev.name}" đã ngừng hoạt động`,
+        HttpStatus.CONFLICT,
+      );
+    }
+
+    // Kiểm tra tư cách bán của Vendor
+    const elig = await this.eligibility.getEligibility(p.vendor.userId);
+    if (!elig.eligible) {
+      throw new AppException(
+        ErrorCode.VENDOR_NOT_ELIGIBLE,
+        `Nhà cung cấp "${p.vendor.displayName || 'Nhà cung cấp'}" hiện không đủ điều kiện bán hàng`,
+        HttpStatus.FORBIDDEN,
+      );
+    }
+
+    // Kiểm tra đơn vị bán và MOQ bằng Decimal
+    const moqDec = new Prisma.Decimal(rev.minimumOrderQuantity);
+    if (requestedQtyDec.lt(moqDec)) {
+      throw new AppException(
+        ErrorCode.MINIMUM_ORDER_QUANTITY_NOT_MET,
+        `Sản phẩm "${rev.name}" yêu cầu số lượng đặt hàng tối thiểu là ${moqDec.toString()} ${rev.saleUnit}`,
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    if (!this.validateQuantityPrecision(rev.saleUnit, requestedQtyDec)) {
+      throw new AppException(
+        ErrorCode.INVALID_QUANTITY,
+        `Đơn vị ${rev.saleUnit} của sản phẩm "${rev.name}" yêu cầu số lượng hợp lệ`,
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    return rev;
+  }
+
+  /** Kiểm tra lại sản phẩm, phân loại IN_STOCK / PREORDER và tính thành tiền theo giá hiện tại. */
+  private async prepareItem(
+    p: CheckoutProduct,
+    quantity: number | Prisma.Decimal,
+    cartItem?: { id: string; updatedAt: Date },
+  ): Promise<PreparedItem> {
+    const requestedQtyDec = new Prisma.Decimal(quantity);
+    const rev = await this.assertSellable(p, requestedQtyDec);
+
+    // Phân loại tồn kho khả dụng bằng Decimal (tránh lỗi làm tròn số thực)
+    const onHandDec = p.inventory?.onHandQuantity ? new Prisma.Decimal(p.inventory.onHandQuantity) : new Prisma.Decimal(0);
+    const reservedDec = p.inventory?.reservedQuantity ? new Prisma.Decimal(p.inventory.reservedQuantity) : new Prisma.Decimal(0);
+    const availableStockDec = Prisma.Decimal.max(new Prisma.Decimal(0), onHandDec.sub(reservedDec));
+
+    let classification: CheckoutType;
+    if (availableStockDec.gte(requestedQtyDec)) {
+      classification = CheckoutType.IN_STOCK;
+    } else if (p.preorderEnabled) {
+      classification = CheckoutType.PREORDER;
+    } else {
+      throw new AppException(
+        ErrorCode.INSUFFICIENT_STOCK,
+        `Sản phẩm "${rev.name}" không đủ tồn kho khả dụng và không hỗ trợ đặt hàng trước`,
+        HttpStatus.CONFLICT,
+      );
+    }
+
+    // Tính thành tiền dòng sản phẩm làm tròn HALF_UP
+    const lineSubtotal = new Prisma.Decimal(rev.unitPriceVnd)
+      .times(requestedQtyDec)
+      .toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP)
+      .toNumber();
+
+    return {
+      originProvince: rev.originProvince,
+      cartItemId: cartItem?.id ?? null,
+      cartItemUpdatedAt: cartItem?.updatedAt ?? null,
+      productId: p.id,
+      vendorId: p.vendor.id,
+      vendorDisplayName: p.vendor.displayName || 'Nhà cung cấp',
+      publishedRevisionId: rev.id,
+      productNameSnapshot: rev.name,
+      saleUnitSnapshot: rev.saleUnit,
+      unitPriceVnd: rev.unitPriceVnd,
+      quantity: requestedQtyDec.toNumber(),
+      minimumOrderQuantitySnapshot: new Prisma.Decimal(rev.minimumOrderQuantity).toNumber(),
+      lineSubtotalVnd: lineSubtotal,
+      availabilityAtPreview: classification,
+    };
+  }
+
   private async createQuoteRecord(
     tx: Prisma.TransactionClient,
     buyerId: string,
@@ -350,6 +390,7 @@ export class CheckoutService {
     items: PreparedItem[],
     deliveryAddress: DeliveryAddressDto,
     expiresAt: Date,
+    recurringOccurrenceId?: string,
   ): Promise<CheckoutQuoteResponseDto> {
     // Nhóm items theo Vendor
     const vendorMap = new Map<string, PreparedItem[]>();
@@ -410,6 +451,7 @@ export class CheckoutService {
         shippingFeeVnd: BigInt(quoteShippingFee),
         totalVnd: BigInt(quoteTotal),
         expiresAt,
+        ...(recurringOccurrenceId ? { recurringOccurrenceId } : {}),
       },
     });
 

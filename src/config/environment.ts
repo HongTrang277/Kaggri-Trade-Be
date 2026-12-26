@@ -51,6 +51,10 @@ export function validateEnvironment(environment: Environment): Environment {
   if (!Number.isSafeInteger(sweepInterval) || sweepInterval < 0) {
     throw new Error('ORDER_EXPIRY_SWEEP_INTERVAL_SECONDS must be a non-negative integer');
   }
+  const recurringSweepInterval = Number(environment.RECURRING_ORDER_SWEEP_INTERVAL_SECONDS ?? (environment.NODE_ENV === 'test' ? 0 : 60));
+  if (!Number.isSafeInteger(recurringSweepInterval) || recurringSweepInterval < 0) {
+    throw new Error('RECURRING_ORDER_SWEEP_INTERVAL_SECONDS must be a non-negative integer');
+  }
 
   const accessSecret = requireSecret(environment, 'JWT_ACCESS_SECRET');
   const refreshSecret = requireSecret(environment, 'JWT_REFRESH_SECRET');
@@ -106,6 +110,7 @@ export function validateEnvironment(environment: Environment): Environment {
     ORDER_PAYMENT_TTL_MINUTES: String(positiveInteger(environment, 'ORDER_PAYMENT_TTL_MINUTES', 15)),
     ORDER_CONFIRMATION_TTL_HOURS: String(positiveInteger(environment, 'ORDER_CONFIRMATION_TTL_HOURS', 24)),
     ORDER_EXPIRY_SWEEP_INTERVAL_SECONDS: String(sweepInterval),
+    RECURRING_ORDER_SWEEP_INTERVAL_SECONDS: String(recurringSweepInterval),
     PAYMENT_PROVIDER: paymentProvider,
     ENABLE_MOCK_PAYMENT_ENDPOINTS: environment.ENABLE_MOCK_PAYMENT_ENDPOINTS === 'true' ? 'true' : 'false',
     PAYMENT_ATTEMPT_TTL_MINUTES: String(positiveInteger(environment, 'PAYMENT_ATTEMPT_TTL_MINUTES', 15)),

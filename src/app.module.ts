@@ -19,6 +19,7 @@ import { VendorEligibilityModule } from './modules/vendor-eligibility/vendor-eli
 import { ProductsModule } from './modules/products/products.module.js';
 import { CartModule } from './modules/cart/cart.module.js';
 import { OrdersModule } from './modules/orders/orders.module.js';
+import { RecurringOrdersModule } from './modules/recurring-orders/recurring-orders.module.js';
 import { MockPaymentsDevModule } from './modules/payments/mock-payments-dev.module.js';
 import { isMockPaymentEnabled } from './modules/payments/mock-payment.config.js';
 import { PaymentsModule } from './modules/payments/payments.module.js';
@@ -42,6 +43,7 @@ import { AssistantModule } from './modules/assistant/assistant.module.js';
     ProductsModule,
     CartModule,
     OrdersModule,
+    RecurringOrdersModule,
     PaymentsModule,
     DebtCoreModule,
     DebtModule,

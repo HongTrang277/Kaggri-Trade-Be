@@ -236,6 +236,7 @@ model User {
   salesPaymentPoliciesCreated SalesPaymentPolicyVersion[]   @relation("SalesPolicyCreator")
   productPaymentPoliciesCreated ProductPaymentPolicyVersion[] @relation("ProductPolicyCreator")
   collectionLots              CollectionLot[]       @relation("BuyerCollectionLots")
+  recurringOrders             RecurringOrder[]
 
   @@index([role, accountStatus])
   @@map("users")
@@ -291,6 +292,7 @@ model VendorProfile {
   demandHistoryPoints       DemandHistoryPoint[]
   demandInventoryChecks     VendorDemandInventoryCheck[]
   demandAccessAuditLogs     DemandAccessAuditLog[]
+  recurringOrders           RecurringOrder[]
 
   @@index([approvalStatus])
   @@map("vendor_profiles")
@@ -337,6 +339,7 @@ model Product {
   inventoryReservations InventoryReservation[]
   paymentPolicyVersions ProductPaymentPolicyVersion[]
   priceHistory ProductPriceHistory[]
+  recurringOrders RecurringOrder[]
   @@index([vendorId, visibility])
   @@index([visibility, createdAt])
   @@index([catalogItemCode])
@@ -693,14 +696,17 @@ model CheckoutQuote {
   totalVnd                BigInt
   expiresAt               DateTime                  @db.Timestamptz(3)
   consumedAt              DateTime?                 @db.Timestamptz(3)
+  recurringOccurrenceId   String?                   @db.Uuid
   createdAt               DateTime                  @default(now()) @db.Timestamptz(3)
   buyer                   User                      @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+  recurringOccurrence     RecurringOrderOccurrence? @relation(fields: [recurringOccurrenceId], references: [id], onDelete: Restrict)
   vendorGroups            CheckoutQuoteVendorGroup[]
   items                   CheckoutQuoteItem[]
   parentOrders            ParentOrder[]
 
   @@index([buyerId, createdAt])
   @@index([expiresAt, consumedAt])
+  @@index([recurringOccurrenceId])
   @@map("checkout_quotes")
 }
 
@@ -846,6 +852,7 @@ model ParentOrder {
   statusHistory           OrderStatusHistory[]
   idempotencyRecords      OrderIdempotencyRecord[]
   payment                 Payment?
+  recurringOccurrence     RecurringOrderOccurrence?
 
   @@index([buyerId, status])
   @@index([status, paymentExpiresAt])
@@ -2501,4 +2508,72 @@ model DemandAccessAuditLog {
   @@index([adminUserId, createdAt])
   @@index([vendorId, createdAt])
   @@map("demand_access_audit_logs")
+}
+
+enum RecurringOrderStatus {
+  PENDING_VENDOR
+  ACTIVE
+  PAUSED
+  REJECTED
+  CANCELLED
+  COMPLETED
+}
+
+enum RecurringOccurrenceStatus {
+  AWAITING_BUYER
+  ORDERED
+  SKIPPED
+  EXPIRED
+}
+
+/// Lịch mua lặp lại của Buyer với một sản phẩm. Ngày giao tính theo lịch Việt Nam.
+model RecurringOrder {
+  id                      String                     @id @default(uuid()) @db.Uuid
+  buyerId                 String                     @db.Uuid
+  vendorId                String                     @db.Uuid
+  productId               String                     @db.Uuid
+  productNameSnapshot     String                     @db.VarChar(200)
+  saleUnitSnapshot        SaleUnit
+  referenceUnitPriceVnd   Int
+  quantity                Decimal                    @db.Decimal(18, 3)
+  /// Thứ trong tuần theo ISO: 1 = Thứ Hai ... 7 = Chủ nhật.
+  weekdays                Int[]
+  intervalWeeks           Int                        @default(1)
+  startDate               DateTime                   @db.Date
+  endDate                 DateTime                   @db.Date
+  nextDeliveryDate        DateTime?                  @db.Date
+  deliveryAddressSnapshot Json
+  status                  RecurringOrderStatus       @default(PENDING_VENDOR)
+  respondedAt             DateTime?                  @db.Timestamptz(3)
+  rejectionReason         String?                    @db.VarChar(500)
+  createdAt               DateTime                   @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime                   @updatedAt @db.Timestamptz(3)
+  buyer                   User                       @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+  vendor                  VendorProfile              @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  product                 Product                    @relation(fields: [productId], references: [id], onDelete: Restrict)
+  occurrences             RecurringOrderOccurrence[]
+
+  @@index([buyerId, createdAt])
+  @@index([vendorId, status])
+  @@index([productId])
+  @@index([status, nextDeliveryDate])
+  @@map("recurring_orders")
+}
+
+/// Một kỳ giao của lịch định kỳ, tối đa một đơn hàng cho mỗi kỳ.
+model RecurringOrderOccurrence {
+  id               String                    @id @default(uuid()) @db.Uuid
+  recurringOrderId String                    @db.Uuid
+  deliveryDate     DateTime                  @db.Date
+  status           RecurringOccurrenceStatus @default(AWAITING_BUYER)
+  parentOrderId    String?                   @unique @db.Uuid
+  createdAt        DateTime                  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime                  @updatedAt @db.Timestamptz(3)
+  recurringOrder   RecurringOrder            @relation(fields: [recurringOrderId], references: [id], onDelete: Cascade)
+  parentOrder      ParentOrder?              @relation(fields: [parentOrderId], references: [id], onDelete: Restrict)
+  checkoutQuotes   CheckoutQuote[]
+
+  @@unique([recurringOrderId, deliveryDate])
+  @@index([status, deliveryDate])
+  @@map("recurring_order_occurrences")
 }

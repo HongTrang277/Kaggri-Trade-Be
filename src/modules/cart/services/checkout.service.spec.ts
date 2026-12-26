@@ -76,6 +76,52 @@ describe('CheckoutService', () => {
     });
   });
 
+  describe('báo giá cho kỳ giao định kỳ', () => {
+    const product = (onHand: number, preorderEnabled = false) => ({
+      id: 'p-1',
+      visibility: ProductVisibility.ACTIVE,
+      preorderEnabled,
+      vendor: { id: 'v-1', userId: 'vu-1', displayName: 'Nông trại A' },
+      publishedRevision: {
+        id: 'rev-2',
+        name: 'Xà lách',
+        saleUnit: SaleUnit.KG,
+        unitPriceVnd: 27000,
+        minimumOrderQuantity: new Prisma.Decimal(5),
+        category: { isActive: true },
+      },
+      inventory: { onHandQuantity: new Prisma.Decimal(onHand), reservedQuantity: new Prisma.Decimal(0) },
+    });
+    const input = { occurrenceId: 'occ-1', productId: 'p-1', quantity: new Prisma.Decimal(10), deliveryAddress };
+
+    it('dùng giá hiện tại, gắn kỳ giao và không tham chiếu giỏ hàng', async () => {
+      const { service, prisma, tx } = makeService();
+      prisma.product = { findUnique: vi.fn().mockResolvedValue(product(100)) };
+
+      const quote = await service.createRecurringQuote('b-1', input);
+
+      expect(quote).toMatchObject({ checkoutType: CheckoutType.IN_STOCK, merchandiseSubtotalVnd: 270000, totalVnd: 300000 });
+      expect(tx.checkoutQuote.create.mock.calls[0][0].data.recurringOccurrenceId).toBe('occ-1');
+      expect(tx.checkoutQuoteItem.create.mock.calls[0][0].data.sourceCartItemId).toBeNull();
+    });
+
+    it('chuyển sang đặt trước hoặc báo thiếu hàng theo tồn kho hiện tại', async () => {
+      const { service, prisma } = makeService();
+      prisma.product = { findUnique: vi.fn().mockResolvedValueOnce(product(3, true)).mockResolvedValue(product(3)) };
+
+      await expect(service.createRecurringQuote('b-1', input)).resolves.toMatchObject({ checkoutType: CheckoutType.PREORDER });
+      await expect(service.createRecurringQuote('b-1', input)).rejects.toMatchObject({ code: 'INSUFFICIENT_STOCK' });
+    });
+
+    it('lập lịch được khi tạm hết hàng nhưng vẫn áp dụng số lượng tối thiểu', async () => {
+      const { service, prisma } = makeService();
+      prisma.product = { findUnique: vi.fn().mockResolvedValue(product(0)) };
+
+      await expect(service.assertOrderable('p-1', 10)).resolves.toMatchObject({ product: { id: 'p-1' }, revision: { id: 'rev-2' } });
+      await expect(service.assertOrderable('p-1', 4)).rejects.toMatchObject({ code: 'MINIMUM_ORDER_QUANTITY_NOT_MET' });
+    });
+  });
+
   it('từ chối nếu danh sách cartItemIds chứa ID trùng lặp', async () => {
     const { service, prisma } = makeService();
     prisma.cart.findUnique.mockResolvedValue({ id: 'cart-1', buyerId: 'b-1' });

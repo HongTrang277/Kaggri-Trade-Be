@@ -50,6 +50,7 @@ export interface ContractCheckoutQuote {
   expiresAt: Date;
   consumedAt: Date | null;
   createdAt: Date;
+  recurringOccurrenceId?: string | null;
   vendorGroups: ContractQuoteVendorGroup[];
   items: ContractQuoteItem[];
 }
@@ -242,6 +243,7 @@ export class CheckoutQuoteContractService {
       expiresAt: raw.expiresAt,
       consumedAt: raw.consumedAt,
       createdAt: raw.createdAt,
+      recurringOccurrenceId: raw.recurringOccurrenceId ?? null,
       vendorGroups: (raw.vendorGroups || []).map((vg: any) => ({
         id: vg.id,
         quoteId: vg.quoteId,
