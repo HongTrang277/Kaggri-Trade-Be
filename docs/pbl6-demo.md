@@ -37,7 +37,8 @@ npm run pbl6:start
 4. Với buyer1 và vendor001, tài khoản tín dụng được cấp hạn mức 20 triệu VND và tỷ lệ trả trước tối thiểu 30%. Theo dữ liệu seed ban đầu, chọn 280 kg rau muống (18.000 VND/kg) và 160 kg cà chua (31.000 VND/kg) của vendor001 để tạo giỏ 10 triệu VND tiền hàng. Kiểm tra lại tồn kho trước khi đặt. Chọn trả trước một phần, thanh toán mô phỏng 3 triệu VND tiền hàng cộng phí vận chuyển. Vendor xử lý và Buyer nhận hàng để ghi nhận 7 triệu VND công nợ.
 5. Buyer vào Công nợ, xem số tiền và kỳ hạn, xem trước phân bổ và thanh toán mô phỏng một phần hoặc toàn bộ. Kiểm tra số dư, lịch sử và dashboard của Vendor/Admin.
 6. Vendor tạo sản phẩm mới, điền giá, đơn vị, số lượng tối thiểu, xuất xứ và ảnh, rồi gửi duyệt. Admin xem hồ sơ ảnh và duyệt. Buyer tìm sản phẩm đã công bố.
-7. Trên catalog, kiểm tra sản phẩm hết hàng/đặt trước, ngăn mua vượt tồn và yêu cầu tối thiểu.
+7. Ký số: đăng nhập vendor001, mở Đối soát hoặc Ký tài liệu, đăng ký chữ ký số (đặt PIN) rồi ký. Đăng nhập Admin, mở Ký tài liệu, nhập mật khẩu để ký chốt. Tải PDF về, thử lại ở trang Kiểm tra tài liệu. Chi tiết: [digital-signatures.md](digital-signatures.md).
+8. Trên catalog, kiểm tra sản phẩm hết hàng/đặt trước, ngăn mua vượt tồn và yêu cầu tối thiểu.
 
 Dữ liệu seed bao gồm 20 Buyer, 15 Vendor, 2 Admin, 120 sản phẩm, 150 đơn hàng mẫu, 20 tài khoản tín dụng và các trường hợp thanh toán một phần, hoàn tiền, hết hàng, đặt trước. Thao tác demo tiếp tục phát sinh giao dịch thật trong database riêng. Ngày giao dịch mẫu lịch sử được phân bổ trong 90 ngày. Giá và tồn kho có thể thay đổi khi trình diễn.
 

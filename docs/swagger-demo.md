@@ -29,7 +29,7 @@ Trong Swagger, dùng POST /api/v1/auth/login, lấy data.accessToken, bấm Auth
 ## Fixture đang có
 
 - 9 danh mục sản phẩm active.
-- 1 Vendor đã đi qua API cập nhật hồ sơ → upload tài liệu → submit → Admin duyệt → nền tảng ký → Vendor ký; selling eligibility được kiểm tra bằng API.
+- 1 Vendor đã đi qua API cập nhật hồ sơ → upload tài liệu → submit → Admin duyệt → Vendor ký số → Kaggri ký số; selling eligibility được kiểm tra bằng API.
 - 1 Buyer để kiểm tra đăng nhập, profile, catalog và chặn thao tác Vendor/Admin.
 - 4 sản phẩm cơ bản lấy nội dung từ bộ dữ liệu đã chuẩn hóa, gắn với Vendor demo riêng. Lệnh demo:populate ở phần dưới bổ sung bộ 50 Vendor/285 sản phẩm cùng các tình huống tồn kho, ngoài 4 bản ghi này.
 
@@ -95,5 +95,7 @@ npm run start:demo
 Ở máy đồng đội, --images-only chỉ đọc dữ liệu cloud và khôi phục ảnh local, không tạo/duyệt/sửa tài khoản hoặc sản phẩm. Khi chạy populate đầy đủ với dữ liệu đã tồn tại và đúng trạng thái fixture, lệnh không tạo trùng user/product. Cả hai chế độ khôi phục các file ảnh PNG DEMO còn thiếu trên máy đó theo đúng storage key, chỉ khi SHA-256 trong DB khớp ảnh fixture được sinh lại. Việc này cần thiết vì PostgreSQL ở cloud nhưng binary file vẫn lưu local.
 
 Nếu cần xem cả giấy tờ và PDF thỏa thuận đã sinh ở máy thiết lập ban đầu, phải nhận thêm thư mục `storage/demo/private` qua kênh chia sẻ riêng, giữ nguyên cấu trúc. Script không tái tạo hoặc sửa hash của các PDF đã ký để giả làm bản gốc. Đây là giới hạn storage local hiện tại; không suy ra rằng chỉ chia sẻ connection string là đã có toàn bộ binary trên máy khác.
+
+Muốn ký số trên cùng database demo từ máy khác, nhận thêm `storage/demo/signing` và `.env.signing-demo` của máy thiết lập ban đầu. Nếu không, máy đó tự tạo CA riêng và báo các chữ ký cũ là không đáng tin. Xem [digital-signatures.md](digital-signatures.md).
 
 Nếu người test đã tự thay đổi dữ liệu, script không reset dữ liệu đó. Fixture không còn đúng trạng thái dự kiến sẽ được báo lỗi thay vì âm thầm ghi đè. Không chạy các lệnh E2E cleanup trên database development này.

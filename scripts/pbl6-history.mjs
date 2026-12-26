@@ -89,6 +89,8 @@ try {
           "finalizedAt" = CASE WHEN ag."finalizedAt" IS NOT NULL THEN LEAST(ag."finalizedAt", $1::timestamptz - interval '23 days') ELSE NULL END
       FROM vendor_profiles vp JOIN users u ON u.id = vp."userId"
       WHERE ag."vendorId" = vp.id AND u.email ~ '^vendor[0-9]+@example[.]com$'
+        -- The signing time is inside the signed PDF, so digitally signed agreements keep their real dates.
+        AND NOT EXISTS (SELECT 1 FROM signing_documents sd WHERE sd."vendorAgreementId" = ag.id)
     `, [minSeedAt]);
     await db.query(`
       UPDATE products SET "createdAt" = LEAST("createdAt", $1::timestamptz - interval '20 days')

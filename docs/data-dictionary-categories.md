@@ -112,7 +112,7 @@ Các trường dưới đây là enum hoặc giá trị được hệ thống t�
 | Tài khoản — `AccountStatus` | `ACTIVE`, `ONBOARDING_REQUIRED`, `PENDING_REVIEW`, `SUSPENDED` | Hoạt động, cần onboarding, chờ duyệt, đình chỉ |
 | Duyệt Vendor — `VendorApprovalStatus` | `NOT_SUBMITTED`, `PENDING_REVIEW`, `APPROVED`, `REJECTED`, `SUSPENDED` | Trạng thái xét duyệt Vendor |
 | Hồ sơ onboarding — `VendorApplicationStatus` | `DRAFT`, `PENDING_REVIEW`, `NEEDS_INFORMATION`, `APPROVED`, `REJECTED` | Nháp, chờ duyệt, cần bổ sung, duyệt, từ chối |
-| Thỏa thuận — `VendorAgreementStatus` | `PENDING_PLATFORM_SIGNATURE`, `PENDING_VENDOR_SIGNATURE`, `SIGNED`, `EXPIRED`, `CANCELLED` | Chờ nền tảng ký, chờ Vendor ký, đã ký, hết hạn, hủy |
+| Thỏa thuận — `VendorAgreementStatus` | `PENDING_VENDOR_SIGNATURE`, `PENDING_PLATFORM_SIGNATURE`, `SIGNED`, `EXPIRED`, `CANCELLED` | Chờ Vendor ký, chờ nền tảng ký, đã ký, hết hạn, hủy |
 | Revision sản phẩm — `ProductRevisionStatus` | `DRAFT`, `PENDING_REVIEW`, `NEEDS_CHANGES`, `APPROVED`, `REJECTED` | Nháp, chờ duyệt, cần sửa, duyệt, từ chối |
 | Hiển thị — `ProductVisibility` | `ACTIVE`, `HIDDEN`, `ARCHIVED` | Hoạt động, ẩn, lưu trữ |
 | Quyết định duyệt sản phẩm — `ProductReviewDecision` | `APPROVE`, `NEEDS_CHANGES`, `REJECT` | Duyệt, yêu cầu sửa, từ chối |

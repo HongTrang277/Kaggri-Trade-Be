@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import pg from 'pg';
 import { NestFactory } from '@nestjs/core';
-import { createDemoDocument, createDemoPng } from './demo-assets.mjs';
+import { createDemoDocument } from './demo-assets.mjs';
+import { PBL6_SIGNING, signSeedAgreement, startSigningService } from './lib/demo-signing.mjs';
 import {
   acquireV2Lock,
   buildChildProcessEnv,
@@ -16,7 +17,8 @@ import {
 } from './lib/pbl6-v2-env.mjs';
 
 const envInfo = loadValidatedDemoEnv();
-Object.assign(process.env, buildChildProcessEnv(envInfo));
+const signing = await startSigningService(PBL6_SIGNING);
+Object.assign(process.env, buildChildProcessEnv(envInfo), signing.config);
 
 const mapping = JSON.parse(readFileSync(resolve(envInfo.baseDir, 'seed-data/v2/commodity-mapping-61.json'), 'utf8'));
 const provinceByCode = new Map(mapping.provinces.map((p) => [p.code, p]));
@@ -308,7 +310,6 @@ try {
   const adminUser = await db.user.findUniqueOrThrow({ where: { email: envInfo._config.ADMIN_EMAIL } });
   const adminActor = { ...adminUser, sessionId: randomUUID() };
   const demoPassword = envInfo._config.DEMO_PASSWORD;
-  const png = createDemoPng();
   const pdf = await createDemoDocument();
   const makeFile = (data, name, mime) => ({ buffer: data, size: data.length, originalname: name, mimetype: mime, fieldname: 'file' });
   const evidence = { requestId: randomUUID(), ipAddress: '127.0.0.1', userAgent: 'Kaggri PBL6 Data V2 Fixture' };
@@ -358,17 +359,9 @@ try {
         });
       }
       await agreements.ensureAgreement(progress.application.id, adminUser.id);
-      let agreement = (await agreements.listForVendor(user.id)).find((x) => !['CANCELLED', 'EXPIRED'].includes(x.status));
+      const agreement = (await agreements.listForVendor(user.id)).find((x) => !['CANCELLED', 'EXPIRED'].includes(x.status));
       const vendorActor = { ...user, sessionId: randomUUID() };
-      for (const role of ['PLATFORM', 'VENDOR']) {
-        const expected = role === 'PLATFORM' ? 'PENDING_PLATFORM_SIGNATURE' : 'PENDING_VENDOR_SIGNATURE';
-        if (agreement && agreement.status === expected) {
-          const signer = role === 'PLATFORM' ? adminActor : vendorActor;
-          const session = await agreements.createSigningSession(signer, agreement.id, role, evidence);
-          await agreements.completeSigning(signer, session.id, { method: 'UPLOADED', expectedDocumentHash: session.expectedDocumentHash, consent: true }, makeFile(png, 'V2-SIG.png', 'image/png'), role, evidence);
-          agreement = await agreements.detailForVendor(user.id, agreement.id);
-        }
-      }
+      await signSeedAgreement(app, { agreement, vendor: vendorActor, admin: adminActor, vendorPassword: demoPassword, adminPassword: envInfo._config.ADMIN_PASSWORD, evidence });
     }
     await eligibility.assertCanSell(user.id);
     const vp = await db.vendorProfile.findUniqueOrThrow({ where: { userId: user.id } });
@@ -1267,6 +1260,7 @@ try {
   throw err;
 } finally {
   if (app) await app.close();
+  await signing.stop();
   await releaseV2Lock(lockDb);
   await lockDb.end();
 }

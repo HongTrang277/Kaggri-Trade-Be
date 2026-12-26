@@ -62,6 +62,17 @@ export function validateEnvironment(environment: Environment): Environment {
     throw new Error('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be different');
   }
 
+  // Digital signing is optional, but a partial setup is always a mistake.
+  const signingKeys = ['SIGNING_SERVICE_URL', 'SIGNING_SERVICE_TOKEN', 'SIGNING_CA_CERTIFICATE'];
+  const configuredSigningKeys = signingKeys.filter((key) => environment[key]?.trim());
+  if (configuredSigningKeys.length && configuredSigningKeys.length !== signingKeys.length) {
+    throw new Error(`${signingKeys.join(', ')} must be set together`);
+  }
+  if (configuredSigningKeys.length) {
+    httpOrigin('SIGNING_SERVICE_URL', environment.SIGNING_SERVICE_URL!.trim());
+    requireSecret(environment, 'SIGNING_SERVICE_TOKEN');
+  }
+
   const port = positiveInteger(environment, 'PORT', 3000);
   const isProduction = environment.NODE_ENV === 'production';
   const demoEnabled = !isProduction && environment.DEMO_FIXTURES_ENABLED === 'true';
@@ -103,7 +114,6 @@ export function validateEnvironment(environment: Environment): Environment {
       positiveInteger(environment, 'SIGNING_SESSION_TTL_MINUTES', 15),
     ),
     MAX_DOCUMENT_UPLOAD_MB: String(positiveInteger(environment, 'MAX_DOCUMENT_UPLOAD_MB', 10)),
-    MAX_SIGNATURE_UPLOAD_MB: String(positiveInteger(environment, 'MAX_SIGNATURE_UPLOAD_MB', 2)),
     MAX_PRODUCT_IMAGE_MB: String(positiveInteger(environment, 'MAX_PRODUCT_IMAGE_MB', 5)),
     DEMO_SHIPPING_FEE_PER_VENDOR_VND: String(positiveInteger(environment, 'DEMO_SHIPPING_FEE_PER_VENDOR_VND', 30000)),
     CHECKOUT_QUOTE_TTL_MINUTES: String(positiveInteger(environment, 'CHECKOUT_QUOTE_TTL_MINUTES', 15)),

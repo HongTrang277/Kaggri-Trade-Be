@@ -4,6 +4,8 @@ import { AppException } from '../../../common/errors/app.exception.js';
 import { ErrorCode } from '../../../common/errors/error-code.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import type {
+  DebtAgreement,
+  Prisma,
   Settlement,
   VendorBankAccount,
   VendorPayout,
@@ -1313,6 +1315,7 @@ export class DebtSettlementService {
     settlementId: string,
     dto: CreateDebtAgreementDto,
     actor: DebtActor = SYSTEM_DEBT_ACTOR,
+    onCreated?: (tx: Prisma.TransactionClient, agreement: DebtAgreement) => Promise<void>,
   ) {
     return this.prisma.$transaction(async (tx) => {
       await lockSettlement(tx, settlementId);
@@ -1361,6 +1364,8 @@ export class DebtSettlementService {
         },
       });
 
+      await onCreated?.(tx, agreement);
+
       await enqueueDebtOutbox(tx, 'DebtAgreementRequested', agreement.id, {
         agreementId: agreement.id,
         documentId: agreement.documentId,
@@ -1381,49 +1386,60 @@ export class DebtSettlementService {
     effectiveAt: Date = new Date(),
     actor: DebtActor = SYSTEM_DEBT_ACTOR,
   ) {
-    return this.prisma.$transaction(async (tx) => {
-      const agreement = await tx.debtAgreement.findUnique({
-        where: { documentId },
-      });
-      if (!agreement) {
-        throw new AppException(
-          ErrorCode.AGREEMENT_NOT_FOUND,
-          'Không tìm thấy biên bản G3 tương ứng',
-          HttpStatus.NOT_FOUND,
-        );
-      }
-      if (agreement.status === DebtAgreementStatus.EFFECTIVE) {
-        return agreement;
-      }
-      if (agreement.status === DebtAgreementStatus.CANCELLED) {
-        throw new AppException(
-          ErrorCode.INVALID_TRANSITION,
-          'Biên bản G3 đã bị hủy',
-          HttpStatus.CONFLICT,
-        );
-      }
+    return this.prisma.$transaction(
+      (tx) => this.applyAgreementEffectiveInTransaction(tx, documentId, effectiveAt, actor),
+      DEBT_TRANSACTION_OPTIONS,
+    );
+  }
 
-      const updated = await tx.debtAgreement.update({
-        where: { id: agreement.id },
-        data: {
-          status: DebtAgreementStatus.EFFECTIVE,
-          effectiveAt,
-        },
-      });
+  /** Cho phép bước ký cuối cùng và việc kích hoạt biên bản nằm trong cùng một transaction. */
+  async applyAgreementEffectiveInTransaction(
+    tx: Prisma.TransactionClient,
+    documentId: string,
+    effectiveAt: Date,
+    actor: DebtActor,
+  ) {
+    const agreement = await tx.debtAgreement.findUnique({
+      where: { documentId },
+    });
+    if (!agreement) {
+      throw new AppException(
+        ErrorCode.AGREEMENT_NOT_FOUND,
+        'Không tìm thấy biên bản G3 tương ứng',
+        HttpStatus.NOT_FOUND,
+      );
+    }
+    if (agreement.status === DebtAgreementStatus.EFFECTIVE) {
+      return agreement;
+    }
+    if (agreement.status === DebtAgreementStatus.CANCELLED) {
+      throw new AppException(
+        ErrorCode.INVALID_TRANSITION,
+        'Biên bản G3 đã bị hủy',
+        HttpStatus.CONFLICT,
+      );
+    }
 
-      await recordDebtAudit(tx, {
-        actor,
-        action: 'DEBT_AGREEMENT_EFFECTIVE',
-        objectType: 'DEBT_AGREEMENT',
-        objectId: agreement.id,
-        afterData: {
-          documentId,
-          effectiveAt: effectiveAt.toISOString(),
-        },
-      });
+    const updated = await tx.debtAgreement.update({
+      where: { id: agreement.id },
+      data: {
+        status: DebtAgreementStatus.EFFECTIVE,
+        effectiveAt,
+      },
+    });
 
-      return updated;
-    }, DEBT_TRANSACTION_OPTIONS);
+    await recordDebtAudit(tx, {
+      actor,
+      action: 'DEBT_AGREEMENT_EFFECTIVE',
+      objectType: 'DEBT_AGREEMENT',
+      objectId: agreement.id,
+      afterData: {
+        documentId,
+        effectiveAt: effectiveAt.toISOString(),
+      },
+    });
+
+    return updated;
   }
 
   async listVendorSettlements(vendorUserId: string, query: SettlementQueryDto) {

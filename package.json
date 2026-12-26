@@ -7,6 +7,7 @@
   "scripts": {
     "build": "nest build",
     "start": "node dist/main.js",
+    "start:signing": "node --env-file=.env.signing dist/signing-service/main.js",
     "start:dev": "nest start --watch",
     "lint": "eslint \"{src,test,prisma}/**/*.ts\"",
     "lint:fix": "npm run lint -- --fix",
@@ -29,6 +30,7 @@
     "pbl6:v2:audit": "node scripts/pbl6-v2-audit.mjs",
     "pbl6:v2:plan": "node scripts/pbl6-v2-plan.mjs",
     "pbl6:v2:backup": "node scripts/pbl6-v2-backup.mjs",
+    "pbl6:signing:convert": "node scripts/pbl6-signing-convert.mjs",
     "pbl6:v2:migrate": "node scripts/pbl6-v2-migrate.mjs",
     "pbl6:v2:seed": "node scripts/pbl6-v2-seed.mjs",
     "pbl6:v2:prices": "node scripts/pbl6-v2-prices.mjs",
@@ -50,6 +52,8 @@
     "postinstall": "prisma generate"
   },
   "dependencies": {
+    "@cantoo/fontkit": "^2.0.12",
+    "@cantoo/pdf-lib": "^2.11.1",
     "@fontsource/noto-sans": "^5.3.0",
     "@google/genai": "^3.12.0",
     "@nestjs/common": "^11.1.6",
@@ -66,6 +70,7 @@
     "@prisma/client": "^7.0.0",
     "@types/multer": "^2.3.0",
     "argon2": "^0.44.0",
+    "asn1js": "^4.1.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.2",
     "dotenv": "^17.2.3",
@@ -73,6 +78,7 @@
     "passport-jwt": "^4.0.1",
     "pdf-lib": "^1.17.1",
     "pg": "^8.16.3",
+    "pkijs": "^4.0.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2"
   },

@@ -9,6 +9,8 @@ import { SYSTEM_DEBT_ACTOR } from './debt.decorator.js';
 import { AdminDebtController } from './controllers/admin-debt.controller.js';
 import { BuyerDebtController } from './controllers/buyer-debt.controller.js';
 import { VendorDebtController } from './controllers/vendor-debt.controller.js';
+import { SigningModule } from '../signing/signing.module.js';
+import { DebtAgreementSigningService } from './services/debt-agreement-signing.service.js';
 import { DebtCollectionLotService } from './services/debt-collection-lot.service.js';
 import { DebtCollectionService } from './services/debt-collection.service.js';
 import { DebtExtensionReportService } from './services/debt-extension-report.service.js';
@@ -19,7 +21,7 @@ import { DebtRecognitionService } from './services/debt-recognition.service.js';
 import { DebtSettlementService } from './services/debt-settlement.service.js';
 
 @Module({
-  imports: [PrismaModule, DebtCoreModule, OrdersModule, PaymentsModule],
+  imports: [PrismaModule, DebtCoreModule, OrdersModule, PaymentsModule, SigningModule],
   controllers: [
     BuyerDebtController,
     VendorDebtController,
@@ -32,6 +34,7 @@ import { DebtSettlementService } from './services/debt-settlement.service.js';
     DebtCollectionService,
     DebtHoldAdjustmentService,
     DebtSettlementService,
+    DebtAgreementSigningService,
     DebtExtensionReportService,
     DebtJobsService,
   ],
@@ -42,6 +45,7 @@ import { DebtSettlementService } from './services/debt-settlement.service.js';
     DebtCollectionService,
     DebtHoldAdjustmentService,
     DebtSettlementService,
+    DebtAgreementSigningService,
     DebtExtensionReportService,
   ],
 })

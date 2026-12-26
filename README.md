@@ -1,6 +1,6 @@
 # Kaggri Trade Backend
 
-Independent NestJS backend for Kaggri Trade. Module 1 implements authentication and user profiles. Module 2 adds Vendor onboarding, Admin review, Kaggri Sign electronic agreements, and selling eligibility.
+Independent NestJS backend for Kaggri Trade. Module 1 implements authentication and user profiles. Module 2 adds Vendor onboarding, Admin review, digitally signed agreements, and selling eligibility.
 
 ## Requirements
 
@@ -40,7 +40,7 @@ Docker is not required.
 
 The API is available at `http://localhost:3000/api/v1`; Swagger is at `http://localhost:3000/api/docs`.
 
-Private onboarding documents, signature images, agreement snapshots, and finalized PDFs are
+Private onboarding documents, legacy signature images, agreement snapshots, and finalized PDFs are
 stored below `PRIVATE_STORAGE_DIR` (default `storage/private`). This directory is never served
 as static content and is excluded from Git. Local disk storage is intended for development;
 production deployment should replace the injectable storage implementation with durable private
@@ -96,16 +96,24 @@ npm run db:seed
 - `POST /api/v1/admin/vendor-applications/:applicationId/decision`
 - `GET /api/v1/vendor/agreements`
 - `GET /api/v1/vendor/agreements/:agreementId[/document|/audit-trail]`
-- `POST /api/v1/vendor/agreements/:agreementId/signing-sessions`
-- `POST /api/v1/vendor/signing-sessions/:sessionId/complete`
 - `GET /api/v1/admin/vendor-agreements/:agreementId[/document]`
-- `POST /api/v1/admin/vendor-agreements/:agreementId/signing-sessions`
-- `POST /api/v1/admin/signing-sessions/:sessionId/complete`
 - `GET /api/v1/vendor/selling-eligibility`
 
-Kaggri Sign uses explicit consent, one-time signing intents, immutable document hashes, image
-signatures, and an append-only application audit trail. It is not a PKI or certificate-backed
-digital-signature service, and the included agreement text requires business/legal approval.
+### Digital signing
+
+- `GET /api/v1/signing/documents[/:id[/file|/verification]]`
+- `POST /api/v1/signing/documents/:id/sessions`
+- `GET /api/v1/signing/sessions/:id/file`
+- `POST /api/v1/signing/sessions/:id/complete`
+- `GET|POST /api/v1/signing/certificate`, `POST /api/v1/signing/certificate/revoke`
+- `POST /api/v1/signing/verify`
+- `GET /api/v1/signing/ca-certificate`, `GET /api/v1/signing/revocation-list`
+
+Cooperation agreements and G3 debt agreements carry certificate-based signatures embedded in the PDF.
+The vendor signs first with a key that stays in their browser; Kaggri countersigns with a key held by
+a separate signing service. The certificate authority is a self-issued demo CA without legal standing,
+and the included agreement text requires business/legal approval. The former image-signing endpoints
+answer `DIGITAL_SIGNATURE_REQUIRED`. See [docs/digital-signatures.md](docs/digital-signatures.md).
 
 The access token is stateless and remains usable until its short expiry after logout. Every protected request reloads the User, so suspending an account immediately blocks its existing access tokens.
 

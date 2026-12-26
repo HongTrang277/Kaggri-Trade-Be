@@ -44,6 +44,7 @@ import {
 } from '../dto/debt.dto.js';
 import { DebtExtensionReportService } from '../services/debt-extension-report.service.js';
 import { DebtHoldAdjustmentService } from '../services/debt-hold-adjustment.service.js';
+import { DebtAgreementSigningService } from '../services/debt-agreement-signing.service.js';
 import { DebtSettlementService } from '../services/debt-settlement.service.js';
 
 @ApiTags('Quản trị Công nợ, Đối soát & Chi trả (Admin)')
@@ -56,6 +57,7 @@ export class AdminDebtController {
     private readonly reports: DebtExtensionReportService,
     private readonly holdAdjustment: DebtHoldAdjustmentService,
     private readonly settlements: DebtSettlementService,
+    private readonly agreements: DebtAgreementSigningService,
   ) {}
 
   @Get('debts/summary')
@@ -243,7 +245,7 @@ export class AdminDebtController {
     @Body() dto: CreateDebtAgreementDto,
     @RequestId() requestId: string | undefined,
   ) {
-    return this.settlements.createDebtAgreement(
+    return this.agreements.create(
       user.id,
       id,
       dto,
