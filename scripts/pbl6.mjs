@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { parse } from 'dotenv';
 import pg from 'pg';
+import { ensureSigningConfig, PBL6_SIGNING, startSigningService } from './lib/demo-signing.mjs';
 
 const root = resolve('storage/pbl6');
 const cluster = resolve(root, 'postgres');
@@ -26,6 +27,7 @@ if (!existsSync(file)) {
   };
   writeFileSync(file, Object.entries(config).map(([key,value]) => key+'='+value).join('\n')+'\n', {flag:'wx', mode:0o600});
 }
+ensureSigningConfig(PBL6_SIGNING);
 const config = parse(readFileSync(file));
 const url = new URL(config.DATABASE_URL);
 if (url.host !== '127.0.0.1:55436' || url.pathname !== '/'+database || url.search ||
@@ -58,6 +60,7 @@ try {
 
 const action = process.argv[2];
 if (action === 'start') {
+  await startSigningService(PBL6_SIGNING);
   await import('../dist/main.js');
   // Weekly refresh while the local demo server is running. The runner checks
   // Monday 06:00 Vietnam time, skips current snapshots, and holds a DB lock.
@@ -80,8 +83,10 @@ if (action === 'start') {
   for (const step of ['prisma:generate','db:migrate:deploy','db:seed','build']) {
     run(process.execPath,[process.env.npm_execpath,'run',step]);
   }
+  const signing = await startSigningService(PBL6_SIGNING);
   run(process.execPath,['scripts/populate-demo.mjs','--pbl6']);
   run(process.execPath,['scripts/pbl6-orders.mjs']);
   run(process.execPath,['scripts/pbl6-history.mjs']);
   run(process.execPath,['scripts/pbl6-images.mjs']);
+  await signing.stop();
 }

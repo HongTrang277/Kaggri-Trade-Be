@@ -164,6 +164,18 @@ enum AgreementAuditAction {
   AGREEMENT_CANCELLED
 }
 
+enum SigningDocumentStatus {
+  PENDING_VENDOR
+  PENDING_PLATFORM
+  SIGNED
+  CANCELLED
+}
+
+enum SigningCertificateStatus {
+  ACTIVE
+  REVOKED
+}
+
 enum SaleUnit {
   KG
   BAG
@@ -207,6 +219,9 @@ model User {
   applicationReviews VendorApplicationReview[] @relation("ApplicationReviewer")
   signingSessions    AgreementSigningSession[]
   agreementSignatures AgreementSignature[]
+  signingCertificates SigningCertificate[]
+  documentSigningSessions DocumentSigningSession[]
+  documentSignatures DocumentSignature[]
   agreementAuditEvents AgreementAuditEvent[] @relation("AgreementAuditActor")
   productReviews ProductReview[] @relation("ProductReviewer")
   inventoryAdjustments InventoryAdjustment[] @relation("InventoryActor")
@@ -267,6 +282,7 @@ model VendorProfile {
   updatedAt      DateTime             @updatedAt @db.Timestamptz(3)
   user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   applications   VendorApplication[]
+  signingDocuments          SigningDocument[]
   agreements     VendorAgreement[]
   products       Product[]
   checkoutQuoteVendorGroups CheckoutQuoteVendorGroup[]
@@ -553,7 +569,7 @@ model VendorAgreement {
   vendorId        String                @db.Uuid
   applicationId   String                @unique @db.Uuid
   templateId      String                @db.Uuid
-  status          VendorAgreementStatus @default(PENDING_PLATFORM_SIGNATURE)
+  status          VendorAgreementStatus @default(PENDING_VENDOR_SIGNATURE)
   agreementNumber String                @unique @db.VarChar(50)
   snapshotFileKey String                @unique @db.VarChar(500)
   snapshotHash    String                @db.Char(64)
@@ -573,6 +589,7 @@ model VendorAgreement {
   signingSessions AgreementSigningSession[]
   signatures      AgreementSignature[]
   auditEvents     AgreementAuditEvent[]
+  signingDocument SigningDocument?
 
   @@index([vendorId, status])
   @@index([status, effectiveFrom, effectiveUntil])
@@ -638,6 +655,108 @@ model AgreementAuditEvent {
   @@index([agreementId, createdAt])
   @@index([actorUserId])
   @@map("agreement_audit_events")
+}
+
+/// Public half of a signing key. A vendor's private key stays in their browser;
+/// Kaggri's stays in the signing service (userId is null for that certificate).
+model SigningCertificate {
+  id               String                   @id @default(uuid()) @db.Uuid
+  userId           String?                  @db.Uuid
+  signerRole       AgreementSignerRole
+  commonName       String                   @db.VarChar(200)
+  organization     String                   @db.VarChar(200)
+  serialNumber     String                   @unique @db.VarChar(40)
+  fingerprint      String                   @unique @db.Char(64)
+  certificateDer   Bytes
+  status           SigningCertificateStatus @default(ACTIVE)
+  notBefore        DateTime                 @db.Timestamptz(3)
+  notAfter         DateTime                 @db.Timestamptz(3)
+  revokedAt        DateTime?                @db.Timestamptz(3)
+  revocationReason String?                  @db.VarChar(200)
+  createdAt        DateTime                 @default(now()) @db.Timestamptz(3)
+  user             User?                    @relation(fields: [userId], references: [id], onDelete: Restrict)
+  sessions         DocumentSigningSession[]
+  signatures       DocumentSignature[]
+
+  @@index([userId, status])
+  @@map("signing_certificates")
+}
+
+/// A PDF that both parties sign: a cooperation agreement or a debt agreement, never both.
+model SigningDocument {
+  id                String                   @id @default(uuid()) @db.Uuid
+  vendorId          String                   @db.Uuid
+  vendorAgreementId String?                  @unique @db.Uuid
+  debtAgreementId   String?                  @unique @db.Uuid
+  title             String                   @db.VarChar(200)
+  reference         String                   @db.VarChar(80)
+  status            SigningDocumentStatus    @default(PENDING_VENDOR)
+  originalFileKey   String                   @unique @db.VarChar(500)
+  originalHash      String                   @db.Char(64)
+  currentFileKey    String                   @unique @db.VarChar(500)
+  currentHash       String                   @db.Char(64)
+  completedAt       DateTime?                @db.Timestamptz(3)
+  createdAt         DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime                 @updatedAt @db.Timestamptz(3)
+  vendor            VendorProfile            @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  vendorAgreement   VendorAgreement?         @relation(fields: [vendorAgreementId], references: [id], onDelete: Restrict)
+  debtAgreement     DebtAgreement?           @relation(fields: [debtAgreementId], references: [id], onDelete: Restrict)
+  sessions          DocumentSigningSession[]
+  signatures        DocumentSignature[]
+
+  @@index([vendorId, status])
+  @@index([status, createdAt])
+  @@map("signing_documents")
+}
+
+model DocumentSigningSession {
+  id               String              @id @default(uuid()) @db.Uuid
+  documentId       String              @db.Uuid
+  signerUserId     String              @db.Uuid
+  signerRole       AgreementSignerRole
+  certificateId    String              @db.Uuid
+  documentHash     String              @db.Char(64)
+  preparedFileKey  String              @unique @db.VarChar(500)
+  byteRange        Int[]
+  signedAttributes Bytes
+  signingTime      DateTime            @db.Timestamptz(3)
+  expiresAt        DateTime            @db.Timestamptz(3)
+  completedAt      DateTime?           @db.Timestamptz(3)
+  revokedAt        DateTime?           @db.Timestamptz(3)
+  createdAt        DateTime            @default(now()) @db.Timestamptz(3)
+  document         SigningDocument     @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  signerUser       User                @relation(fields: [signerUserId], references: [id], onDelete: Restrict)
+  certificate      SigningCertificate  @relation(fields: [certificateId], references: [id], onDelete: Restrict)
+  signature        DocumentSignature?
+
+  @@index([documentId, signerRole])
+  @@index([signerUserId, expiresAt])
+  @@map("document_signing_sessions")
+}
+
+/// One row per signature, each with its own copy of the file as it was right after signing.
+model DocumentSignature {
+  id            String                 @id @default(uuid()) @db.Uuid
+  documentId    String                 @db.Uuid
+  sessionId     String                 @unique @db.Uuid
+  signerUserId  String                 @db.Uuid
+  signerRole    AgreementSignerRole
+  certificateId String                 @db.Uuid
+  inputHash     String                 @db.Char(64)
+  fileKey       String                 @unique @db.VarChar(500)
+  fileHash      String                 @unique @db.Char(64)
+  signedAt      DateTime               @db.Timestamptz(3)
+  ipAddress     String?                @db.VarChar(64)
+  userAgent     String?                @db.VarChar(500)
+  requestId     String?                @db.VarChar(128)
+  createdAt     DateTime               @default(now()) @db.Timestamptz(3)
+  document      SigningDocument        @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  session       DocumentSigningSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  signerUser    User                   @relation(fields: [signerUserId], references: [id], onDelete: Restrict)
+  certificate   SigningCertificate     @relation(fields: [certificateId], references: [id], onDelete: Restrict)
+
+  @@unique([documentId, signerRole])
+  @@map("document_signatures")
 }
 
 model RefreshSession {
@@ -1901,6 +2020,7 @@ model DebtAgreement {
   vendor       VendorProfile       @relation(fields: [vendorId], references: [id], onDelete: Restrict)
   settlement   Settlement?         @relation(fields: [settlementId], references: [id], onDelete: Restrict)
   payable      Payable?            @relation(fields: [payableId], references: [id], onDelete: Restrict)
+  signingDocument SigningDocument?
 
   @@index([vendorId, status])
   @@map("debt_agreements")

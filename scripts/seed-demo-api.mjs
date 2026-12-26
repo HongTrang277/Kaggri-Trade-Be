@@ -1,6 +1,7 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { deflateSync } from 'node:zlib';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { signSeedDocument } from './lib/demo-signing.mjs';
 
 for (const key of ['DATABASE_URL', 'DIRECT_URL']) if (new URL(process.env[key]).pathname !== '/kaggri_dev_demo') throw new Error('Demo fixtures require kaggri_dev_demo');
 if (process.env.NODE_ENV !== 'development' || process.env.DEMO_FIXTURES_ENABLED !== 'true' || process.env.HOST !== '127.0.0.1') throw new Error('Development-only fixture guard failed');
@@ -73,16 +74,16 @@ if (!progress.application || ['DRAFT', 'NEEDS_INFORMATION'].includes(progress.ap
 if (['PENDING_REVIEW', 'APPROVED'].includes(progress.application.status)) await api('POST', `/admin/vendor-applications/${progress.application.id}/decision`, { decision: 'APPROVE', reason: 'DEVELOPMENT FIXTURE ONLY - no real identity or legal verification' }, a);
 const agreements = await api('GET', '/vendor/agreements', null, v);
 const agreement = agreements.find(x => x.status !== 'CANCELLED' && x.status !== 'EXPIRED'); ensure(agreement, 'No demo agreement');
-let agreementDetail = await api('GET', `/vendor/agreements/${agreement.id}`, null, v);
-for (const role of ['admin', 'vendor']) {
-  const pending = role === 'admin' ? 'PENDING_PLATFORM_SIGNATURE' : 'PENDING_VENDOR_SIGNATURE';
-  if (agreementDetail.status === pending) {
-    const token = role === 'admin' ? a : v;
-    const path = role === 'admin' ? `/admin/vendor-agreements/${agreement.id}` : `/vendor/agreements/${agreement.id}`;
-    const intent = await api('POST', `${path}/signing-sessions`, null, token);
-    await api('POST', `/${role}/signing-sessions/${intent.id}/complete`, upload(image, 'DEMO-SIGNATURE-NOT-REAL.png', { method: 'UPLOADED', expectedDocumentHash: intent.expectedDocumentHash, consent: true }), token);
-    agreementDetail = await api('GET', `/vendor/agreements/${agreement.id}`, null, v);
-  }
+if (agreement.signingDocumentId) {
+  const document = await api('GET', `/signing/documents/${agreement.signingDocumentId}`, null, v);
+  const token = role => role === 'VENDOR' ? v : a;
+  await signSeedDocument({
+    userId: vendor.user.id, status: document.status, vendorPassword: process.env.DEMO_PASSWORD, adminPassword: process.env.ADMIN_PASSWORD,
+    enrol: body => api('POST', '/signing/certificate', body, v),
+    revoke: body => api('POST', '/signing/certificate/revoke', body, v),
+    openSession: role => api('POST', `/signing/documents/${document.id}/sessions`, null, token(role)),
+    complete: (role, sessionId, body) => api('POST', `/signing/sessions/${sessionId}/complete`, body, token(role)),
+  });
 }
 ensure((await api('GET', '/vendor/selling-eligibility', null, v)).eligible, 'Demo vendor is not eligible');
 manifest.agreementId = agreement.id; manifest.applicationId = progress.application.id;

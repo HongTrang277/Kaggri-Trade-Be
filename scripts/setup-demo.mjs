@@ -4,6 +4,7 @@ import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { parse } from 'dotenv';
 import pg from 'pg';
+import { DEV_DEMO_SIGNING, startSigningService } from './lib/demo-signing.mjs';
 
 const databaseName = 'kaggri_dev_demo';
 const configPath = '.env.demo';
@@ -46,10 +47,13 @@ await run('db:migrate:deploy'); await run('db:seed'); await run('build');
 await mkdir('storage/demo', { recursive: true });
 // Provision through the actual HTTP API while the normal compiled application is running.
 let server;
+let signing;
 const base = `http://127.0.0.1:${config.PORT}`;
 try {
   const occupied = await fetch(`${base}/api/docs-json`, { signal: AbortSignal.timeout(1500) }).then(() => true).catch(() => false);
   if (occupied) throw new Error(`Port ${config.PORT} is already serving an application; stop it before demo setup`);
+  signing = await startSigningService(DEV_DEMO_SIGNING);
+  Object.assign(env, signing.config);
   server = spawn(process.execPath, ['--env-file=.env.demo', 'dist/main.js'], { env, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
   let startupError = ''; server.stderr.on('data', chunk => { startupError = (startupError + chunk).slice(-4000); });
   let ready = false;
@@ -64,5 +68,6 @@ try {
   console.info(stdout);
 } finally {
   if (server) { server.kill(); await new Promise(resolve => { if (server.exitCode !== null) resolve(); else { server.once('exit', resolve); setTimeout(resolve, 5000).unref(); } }); }
+  await signing?.stop();
 }
 console.info('Demo database is ready. Credentials: .env.demo. Start Swagger with npm run start:demo');

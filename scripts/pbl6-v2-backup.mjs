@@ -69,6 +69,11 @@ if (existsSync(envInfo.privateStorageDir)) {
   cpSync(envInfo.privateStorageDir, privateBackupDir, { recursive: true });
 }
 
+// Kaggri's signing key and the demo CA. They stay encrypted; the master key is not copied next to them.
+const signingDir = resolve(envInfo.baseDir, 'storage/pbl6/signing');
+const signingBackupDir = resolve(backupDir, 'signing');
+if (existsSync(signingDir)) cpSync(signingDir, signingBackupDir, { recursive: true });
+
 // 4. Isolated restore verification on temp DB
 const tempDbName = `kaggri_pbl6_restore_verify_${Date.now()}`;
 const maintUrl = new URL(envInfo._config.DATABASE_URL);
@@ -129,10 +134,12 @@ const manifest = {
     customDump: { path: customDumpPath, sizeBytes: statSync(customDumpPath).size },
     sqlDump: { path: sqlDumpPath, sizeBytes: statSync(sqlDumpPath).size },
     privateStorageCopied: existsSync(privateBackupDir),
+    signingKeysCopied: existsSync(signingBackupDir),
   },
   sourceCounts,
   restoredCounts,
   restoreVerified,
+  signingKeysNote: 'Opening the signing keys also needs .env.signing-pbl6. Keep a copy of that file somewhere else.',
   restoreCommandHint: `pg_restore -h 127.0.0.1 -p 55436 -U pbl6 -d kaggri_pbl6_demo --clean --if-exists "${customDumpPath}"`,
 };
 

@@ -7,6 +7,7 @@ import { plainToInstance } from 'class-transformer';
 import { validateOrReject } from 'class-validator';
 import { NestFactory } from '@nestjs/core';
 import { createDemoPng, createDemoDocument } from './demo-assets.mjs';
+import { DEV_DEMO_SIGNING, PBL6_SIGNING, signSeedAgreement, startSigningService } from './lib/demo-signing.mjs';
 import { shouldRestoreDemoImage } from './lib/public-images.mjs';
 
 const pbl6 = process.argv.includes('--pbl6');
@@ -15,7 +16,9 @@ const database = pbl6 ? 'kaggri_pbl6_demo' : 'kaggri_dev_demo';
 if (pbl6 && [config.DATABASE_URL,config.DIRECT_URL].some(value => new URL(value).host !== '127.0.0.1:55436' || new URL(value).search)) throw Error('Invalid demo host');
 for (const key of ['DATABASE_URL', 'DIRECT_URL']) if (new URL(config[key]).pathname !== '/'+database) throw new Error('Bulk fixtures require kaggri_dev_demo');
 if (config.NODE_ENV !== 'development' || config.DEMO_FIXTURES_ENABLED !== 'true' || config.HOST !== '127.0.0.1') throw new Error('Development fixture guard failed');
-Object.assign(process.env, config);
+const imagesOnly = process.argv.includes('--images-only');
+const signing = imagesOnly ? undefined : await startSigningService(pbl6 ? PBL6_SIGNING : DEV_DEMO_SIGNING);
+Object.assign(process.env, config, signing?.config);
 const vendorRows = JSON.parse(await readFile('seed-data/prepared/vendors.json', 'utf8'));
 const productRows = JSON.parse(await readFile('seed-data/prepared/products.json', 'utf8'));
 const scenarios = JSON.parse(await readFile('seed-data/prepared/inventory-scenarios.json', 'utf8'));
@@ -71,7 +74,7 @@ const app = await NestFactory.createApplicationContext(AppModule, { logger: ['er
 const db = app.get(PrismaService); const auth = app.get(AuthService); const onboarding = app.get(VendorOnboardingService);
 const review = app.get(AdminVendorReviewService); const agreements = app.get(AgreementService);
 const eligibility = app.get(VendorEligibilityService); const products = app.get(ProductsService);
-const report = { database, synthetic: true, mode: process.argv.includes('--images-only') ? 'IMAGES_ONLY' : 'POPULATE', vendorCreated: 0, vendorReady: 0, productCreated: 0, productExisting: 0, hydratedImages: 0, errors: [] };
+const report = { database, synthetic: true, mode: imagesOnly ? 'IMAGES_ONLY' : 'POPULATE', vendorCreated: 0, vendorReady: 0, productCreated: 0, productExisting: 0, hydratedImages: 0, errors: [] };
 const vendorMap = new Map();
 const actor = async (email, password) => {
   const session = await auth.login({ email, password });
@@ -119,18 +122,10 @@ try {
         }
         if (progress.application.status === 'PENDING_REVIEW') await review.decide(progress.application.id, admin.id, { decision: 'APPROVE', reason: 'Explicit development-only fixture; synthetic information and evidence, not a real verification' });
         if (pbl6) await agreements.ensureAgreement(progress.application.id, admin.id);
-        let agreement = (await agreements.listForVendor(user.id)).find(x => !['CANCELLED', 'EXPIRED'].includes(x.status));
+        const agreement = (await agreements.listForVendor(user.id)).find(x => !['CANCELLED', 'EXPIRED'].includes(x.status));
         if (!agreement) throw new Error('No fixture agreement exists');
         const vendorActor = await actor(row.email, config.DEMO_PASSWORD);
-        for (const role of ['PLATFORM', 'VENDOR']) {
-          const expected = role === 'PLATFORM' ? 'PENDING_PLATFORM_SIGNATURE' : 'PENDING_VENDOR_SIGNATURE';
-          if (agreement.status === expected) {
-            const signer = role === 'PLATFORM' ? admin : vendorActor;
-            const session = await agreements.createSigningSession(signer, agreement.id, role, evidence);
-            await agreements.completeSigning(signer, session.id, { method: 'UPLOADED', expectedDocumentHash: session.expectedDocumentHash, consent: true }, file(png, 'DEMO-NOT-A-REAL-SIGNATURE.png', 'image/png'), role, evidence);
-            agreement = await agreements.detailForVendor(user.id, agreement.id);
-          }
-        }
+        await signSeedAgreement(app, { agreement, vendor: vendorActor, admin, vendorPassword: config.DEMO_PASSWORD, adminPassword: config.ADMIN_PASSWORD, evidence });
       }
       await eligibility.assertCanSell(user.id);
       const profile = await db.vendorProfile.findUniqueOrThrow({ where: { userId: user.id } });
@@ -229,6 +224,7 @@ try {
 
   await writeFile(reportDir+'/bulk-data-report.json', JSON.stringify(report, null, 2) + '\n');
   await app.close();
+  await signing?.stop();
 }
 console.info(JSON.stringify(report, null, 2));
 if (report.errors.length) process.exitCode = 1;

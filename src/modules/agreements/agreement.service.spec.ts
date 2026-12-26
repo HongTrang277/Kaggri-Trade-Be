@@ -1,56 +1,120 @@
 import { ConfigService } from '@nestjs/config';
-import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it, vi } from 'vitest';
-import { AccountStatus, AgreementSignerRole, SignatureMethod, UserRole, VendorAgreementStatus } from '../../generated/prisma/enums.js';
 import type { PrismaService } from '../../database/prisma.service.js';
+import { AgreementSignerRole, VendorAgreementStatus } from '../../generated/prisma/enums.js';
 import type { FileStorageService } from '../../storage/file-storage.service.js';
-import type { AuthenticatedUser } from '../auth/auth.types.js';
+import type { DocumentSigningService } from '../signing/document-signing.service.js';
+import type { DocumentSignedEvent, SigningOutcomeHandler } from '../signing/signing.types.js';
 import { AgreementService } from './agreement.service.js';
 
-const vendorUser: AuthenticatedUser = { id: 'vendor-user', sessionId: 's', email: 'v@example.com', fullName: 'Vendor', phone: null, role: UserRole.VENDOR, accountStatus: AccountStatus.ACTIVE };
-const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
-
-const setup = (agreement: any) => {
-  const tx: any = { agreementSigningSession: { updateMany: vi.fn(), create: vi.fn().mockResolvedValue({ id: 'session', expectedDocumentHash: 'a'.repeat(64) }) }, agreementAuditEvent: { create: vi.fn() } };
-  const db: any = { vendorAgreement: { findUnique: vi.fn().mockResolvedValue(agreement) }, agreementSigningSession: { findUnique: vi.fn() }, $transaction: vi.fn(async (callback: any) => callback(tx)) };
-  const storage: any = { savePrivateFile: vi.fn(), readPrivateFile: vi.fn(), deleteTemporaryFile: vi.fn(), getFileMetadata: vi.fn() };
-  const service = new AgreementService(db as PrismaService, new ConfigService({ AGREEMENT_TEMPLATE_VERSION: '1.0', SIGNING_SESSION_TTL_MINUTES: '15', MAX_SIGNATURE_UPLOAD_MB: '2' }), storage as FileStorageService);
-  return { service, db, tx, storage };
+const application = {
+  id: 'application', vendorId: 'vendor', status: 'APPROVED', legalName: 'HTX Đà Lạt', businessType: 'COOPERATIVE', representativeName: 'Nguyễn Thị Hường',
+  registrationNumber: null, vendor: { user: { accountStatus: 'ACTIVE' } },
 };
 
+const setup = (options: { agreement?: any; moved?: number } = {}) => {
+  const tx: any = {
+    vendorAgreement: {
+      create: vi.fn(async ({ data }: any) => ({ id: 'agreement', ...data })),
+      updateMany: vi.fn(async () => ({ count: options.moved ?? 1 })),
+      findUniqueOrThrow: vi.fn(async () => ({ template: { version: '1.0' } })),
+    },
+    agreementAuditEvent: { create: vi.fn() },
+    agreementSigningSession: { updateMany: vi.fn() },
+  };
+  const db: any = {
+    vendorAgreement: { findUnique: vi.fn(async () => options.agreement ?? null), findMany: vi.fn() },
+    vendorApplication: { findUnique: vi.fn(async () => application) },
+    agreementTemplate: { findUnique: vi.fn(async () => null), create: vi.fn(async ({ data }: any) => ({ id: 'template', ...data })) },
+    $transaction: vi.fn(async (work: any) => work(tx)),
+  };
+  let handler: SigningOutcomeHandler | undefined;
+  const signing: any = {
+    registerHandler: vi.fn((_kind: string, value: SigningOutcomeHandler) => { handler = value; }),
+    render: vi.fn(async () => ({ fileKey: 'agreements/new.pdf', hash: 'b'.repeat(64) })),
+    createDocument: vi.fn(), discard: vi.fn(),
+  };
+  const service = new AgreementService(db as PrismaService, new ConfigService({ AGREEMENT_TEMPLATE_VERSION: '1.0' }), {} as FileStorageService, signing as DocumentSigningService);
+  service.onModuleInit();
+  return { service, db, tx, signing, handler: handler! };
+};
+const event = (changes: Partial<DocumentSignedEvent>): DocumentSignedEvent => ({
+  documentId: 'document', vendorAgreementId: 'agreement', debtAgreementId: null, signerRole: AgreementSignerRole.VENDOR, signerUserId: 'user',
+  documentHash: 'a'.repeat(64), evidence: {}, fileKey: 'signing/1.pdf', fileHash: 'c'.repeat(64), signedAt: new Date('2026-12-26T00:00:00Z'), completed: false, ...changes,
+});
+
 describe('AgreementService', () => {
-  it('creates a Vendor signing session only after platform signature', async () => {
-    const agreement = { id: 'agreement', vendor: { userId: vendorUser.id }, template: { version: '1.0' }, status: VendorAgreementStatus.PENDING_VENDOR_SIGNATURE, snapshotHash: 'a'.repeat(64) };
-    const { service, tx } = setup(agreement);
-    const result = await service.createSigningSession(vendorUser, agreement.id, AgreementSignerRole.VENDOR, {});
-    expect(result.signerRole).toBe(AgreementSignerRole.VENDOR);
-    expect(tx.agreementSigningSession.updateMany).toHaveBeenCalled();
+  it('creates the agreement together with its digital signing document', async () => {
+    const { service, tx, signing } = setup();
+    await service.ensureAgreement('application', 'admin');
+    const [, input] = signing.render.mock.calls[0];
+    const text = JSON.stringify(input.blocks);
+    expect(text).toContain('HTX Đà Lạt');
+    expect(text).not.toContain('____'); // handwritten signature lines are replaced by the signature page
+    expect(signing.createDocument).toHaveBeenCalledWith(tx, expect.objectContaining({ vendorId: 'vendor', subject: { vendorAgreementId: 'agreement' } }));
   });
-  it('prevents a Vendor from signing before platform signature', async () => {
-    const { service } = setup({ id: 'agreement', vendor: { userId: vendorUser.id }, template: { version: '1.0' }, status: VendorAgreementStatus.PENDING_PLATFORM_SIGNATURE, snapshotHash: 'a'.repeat(64) });
-    await expect(service.createSigningSession(vendorUser, 'agreement', AgreementSignerRole.VENDOR, {})).rejects.toMatchObject({ code: 'AGREEMENT_NOT_SIGNABLE' });
+
+  it('removes the rendered file when saving the agreement fails', async () => {
+    const { service, signing } = setup();
+    signing.createDocument.mockRejectedValue(new Error('database down'));
+    await expect(service.ensureAgreement('application', 'admin')).rejects.toThrow('database down');
+    expect(signing.discard).toHaveBeenCalledWith('agreements/new.pdf');
   });
-  it('requires explicit signature consent', async () => {
-    const { service } = setup(null);
-    await expect(service.completeSigning(vendorUser, 'session', { method: SignatureMethod.DRAWN, expectedDocumentHash: 'a'.repeat(64), consent: false }, undefined, AgreementSignerRole.VENDOR, {})).rejects.toMatchObject({ code: 'SIGNATURE_CONSENT_REQUIRED' });
+
+  it('waits for Kaggri after the vendor signs and is not in effect yet', async () => {
+    const { handler, tx } = setup();
+    await handler.signed(tx, event({}));
+    expect(tx.vendorAgreement.updateMany).toHaveBeenCalledWith({
+      where: { id: 'agreement', status: VendorAgreementStatus.PENDING_VENDOR_SIGNATURE }, data: { status: VendorAgreementStatus.PENDING_PLATFORM_SIGNATURE },
+    });
   });
-  it('rejects an expired signing session', async () => {
-    const { service, db } = setup(null);
-    db.agreementSigningSession.findUnique.mockResolvedValue({ id: 'session', signerUserId: vendorUser.id, signerRole: AgreementSignerRole.VENDOR, completedAt: null, revokedAt: null, expiresAt: new Date(Date.now() - 1000), expectedDocumentHash: 'a'.repeat(64), agreement: { snapshotHash: 'a'.repeat(64) } });
-    const file = { buffer: png, size: png.length, originalname: 'sig.png' } as Express.Multer.File;
-    await expect(service.completeSigning(vendorUser, 'session', { method: SignatureMethod.DRAWN, expectedDocumentHash: 'a'.repeat(64), consent: true }, file, AgreementSignerRole.VENDOR, {})).rejects.toMatchObject({ code: 'SIGNING_SESSION_EXPIRED' });
+
+  it('takes effect at the moment Kaggri countersigns', async () => {
+    const { handler, tx } = setup();
+    const signed = event({ signerRole: AgreementSignerRole.PLATFORM, completed: true });
+    await handler.signed(tx, signed);
+    expect(tx.vendorAgreement.updateMany).toHaveBeenCalledWith({
+      where: { id: 'agreement', status: VendorAgreementStatus.PENDING_PLATFORM_SIGNATURE },
+      data: { status: VendorAgreementStatus.SIGNED, finalFileKey: signed.fileKey, finalFileHash: signed.fileHash, finalizedAt: signed.signedAt, effectiveFrom: signed.signedAt },
+    });
+    expect(tx.agreementAuditEvent.create.mock.calls.map(([call]: any) => call.data.action)).toEqual(['PLATFORM_SIGNED', 'AGREEMENT_FINALIZED']);
   });
-  it('rejects a mismatched document hash', async () => {
-    const { service, db } = setup(null);
-    db.agreementSigningSession.findUnique.mockResolvedValue({ id: 'session', signerUserId: vendorUser.id, signerRole: AgreementSignerRole.VENDOR, completedAt: null, revokedAt: null, expiresAt: new Date(Date.now() + 10000), expectedDocumentHash: 'a'.repeat(64), agreement: { snapshotHash: 'a'.repeat(64) } });
-    const file = { buffer: png, size: png.length, originalname: 'sig.png' } as Express.Multer.File;
-    await expect(service.completeSigning(vendorUser, 'session', { method: SignatureMethod.DRAWN, expectedDocumentHash: 'b'.repeat(64), consent: true }, file, AgreementSignerRole.VENDOR, {})).rejects.toMatchObject({ code: 'AGREEMENT_VERSION_MISMATCH' });
+
+  it('refuses to record a signature when the agreement is in another state', async () => {
+    const { handler, tx } = setup({ moved: 0 });
+    await expect(handler.signed(tx, event({}))).rejects.toMatchObject({ code: 'AGREEMENT_NOT_SIGNABLE' });
   });
-  it('generates a final PDF with an appended signature evidence page', async () => {
-    const { service } = setup(null);
-    const snapshot = Buffer.from(await (service as any).textPdf('Thỏa thuận thử nghiệm'));
-    const final = await (service as any).finalPdf(snapshot, png, png, 'KAG-TEST');
-    const parsed = await PDFDocument.load(final);
-    expect(parsed.getPageCount()).toBe(2);
+
+  it('converts a pending image agreement back to the vendor step', async () => {
+    const { service, tx, signing } = setup({ agreement: {
+      id: 'agreement', vendorId: 'vendor', status: VendorAgreementStatus.PENDING_PLATFORM_SIGNATURE, agreementNumber: 'KAG-1', snapshotHash: 'a'.repeat(64),
+      createdAt: new Date(), signingDocument: null, template: { version: '1.0' }, application,
+    } });
+    await expect(service.convertPendingToDigital('agreement', 'admin')).resolves.toBe(true);
+    expect(tx.vendorAgreement.updateMany.mock.calls[0][0].data.status).toBe(VendorAgreementStatus.PENDING_VENDOR_SIGNATURE);
+    expect(signing.createDocument).toHaveBeenCalledOnce();
+  });
+
+  it('leaves agreements already signed with images untouched', async () => {
+    const { service, signing } = setup({ agreement: { id: 'agreement', status: VendorAgreementStatus.SIGNED, signingDocument: null } });
+    await expect(service.convertPendingToDigital('agreement', 'admin')).resolves.toBe(false);
+    expect(signing.render).not.toHaveBeenCalled();
+  });
+
+  it('labels old image agreements and new digital ones', async () => {
+    const { service, db } = setup();
+    db.vendorAgreement.findMany.mockResolvedValue([
+      { id: '1', signatures: [{ signerRole: 'VENDOR', method: 'DRAWN' }], signingDocument: null },
+      { id: '2', signatures: [], signingDocument: { id: 'document', signatures: [{ signerRole: 'VENDOR', signedAt: new Date() }] } },
+    ]);
+    expect(await service.listForVendor('user')).toMatchObject([
+      { signatureType: 'IMAGE', signingDocumentId: null, signatures: [{ method: 'DRAWN' }] },
+      { signatureType: 'DIGITAL', signingDocumentId: 'document', signatures: [{ method: 'DIGITAL' }] },
+    ]);
+  });
+
+  it('tells older clients to sign on the web', () => {
+    const { service } = setup();
+    expect(() => service.rejectImageSigning()).toThrow(expect.objectContaining({ code: 'DIGITAL_SIGNATURE_REQUIRED' }));
   });
 });

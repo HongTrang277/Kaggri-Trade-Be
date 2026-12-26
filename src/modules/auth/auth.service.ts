@@ -107,6 +107,15 @@ export class AuthService {
     return this.createSession(user);
   }
 
+  /** Asks a signed-in user for their password again before a sensitive action. */
+  async confirmPassword(userId: string, password: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { passwordHash: true } });
+    if (!(await argon2.verify(user?.passwordHash ?? (await this.dummyHash), password)) || !user) {
+      // 403, not 401: the session is still valid, so clients must not sign the user out.
+      throw new AppException(ErrorCode.INVALID_CREDENTIALS, 'Mật khẩu không đúng', HttpStatus.FORBIDDEN);
+    }
+  }
+
   async refresh(dto: RefreshDto): Promise<AuthSessionResponse> {
     let payload: RefreshTokenPayload;
     try {
