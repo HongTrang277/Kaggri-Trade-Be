@@ -109,7 +109,6 @@ export function validateEnvironment(environment: Environment): Environment {
     FRONTEND_URL: frontendOrigin,
     CORS_ORIGINS: [...new Set(corsOrigins)].join(','),
     PRIVATE_STORAGE_DIR: environment.PRIVATE_STORAGE_DIR ?? 'storage/private',
-    AGREEMENT_TEMPLATE_VERSION: environment.AGREEMENT_TEMPLATE_VERSION ?? '1.0',
     SIGNING_SESSION_TTL_MINUTES: String(
       positiveInteger(environment, 'SIGNING_SESSION_TTL_MINUTES', 15),
     ),

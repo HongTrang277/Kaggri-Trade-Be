@@ -28,7 +28,18 @@ export class AdminVendorReviewService {
       ...(query.submittedFrom || query.submittedTo ? { submittedAt: { ...(query.submittedFrom ? { gte: new Date(query.submittedFrom) } : {}), ...(query.submittedTo ? { lte: new Date(query.submittedTo) } : {}) } } : {}),
     };
     const [items, total] = await this.prisma.$transaction([
-      this.prisma.vendorApplication.findMany({ where, skip: (query.page - 1) * query.limit, take: query.limit, orderBy: { submittedAt: 'desc' }, include: { vendor: { select: { user: { select: { email: true, fullName: true } } } }, _count: { select: { documents: true, reviews: true } } } }),
+      this.prisma.vendorApplication.findMany({
+        where, skip: (query.page - 1) * query.limit, take: query.limit,
+        // Drafts have no submittedAt; keep them below the applications waiting for a decision.
+        orderBy: [{ submittedAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
+        include: {
+          vendor: { select: { user: { select: { email: true, fullName: true } } } },
+          _count: { select: { documents: true, reviews: true } },
+          // Enough for the review list to show and download the documents; storage keys stay private.
+          documents: { select: { id: true, documentType: true, originalFileName: true, mimeType: true, sizeBytes: true, verificationStatus: true, expiresAt: true }, orderBy: { uploadedAt: 'asc' } },
+          reviews: { select: { decision: true, reason: true, createdAt: true, adminUser: { select: { fullName: true } } }, orderBy: { createdAt: 'desc' }, take: 1 },
+        },
+      }),
       this.prisma.vendorApplication.count({ where }),
     ]);
     return { items, pagination: { page: query.page, limit: query.limit, total, pages: Math.ceil(total / query.limit) } };

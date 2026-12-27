@@ -42,7 +42,8 @@ export class VendorOnboardingService {
     const application = await this.currentApplication(vendor.id);
     if (!application) return { application: null, requiredDocuments: [], missingDocuments: [], nextActions: ['CREATE_DRAFT'] };
     const required = application.businessType ? requirements[application.businessType] : [];
-    const present = new Set(application.documents.filter((d) => d.verificationStatus !== DocumentVerificationStatus.REJECTED).map((d) => d.documentType));
+    // Same rule as submit: rejected or expired documents do not count.
+    const present = new Set(application.documents.filter((d) => this.usableDocument(d)).map((d) => d.documentType));
     const missing = required.filter((type) => !present.has(type));
     return {
       application: this.safeApplication(application),
@@ -162,10 +163,14 @@ export class VendorOnboardingService {
       if (!application.taxCode) errors.push('MISSING_FIELD:taxCode');
     }
     if (application.businessType) {
-      const valid = new Set(application.documents.filter((d: any) => d.verificationStatus !== DocumentVerificationStatus.REJECTED && (!d.expiresAt || d.expiresAt > new Date())).map((d: any) => d.documentType));
+      const valid = new Set(application.documents.filter((d: any) => this.usableDocument(d)).map((d: any) => d.documentType));
       for (const type of requirements[application.businessType as VendorBusinessType]) if (!valid.has(type)) errors.push(`REQUIRED_DOCUMENT_MISSING:${type}`);
     }
     return errors;
+  }
+
+  private usableDocument(document: { verificationStatus: DocumentVerificationStatus; expiresAt: Date | null }): boolean {
+    return document.verificationStatus !== DocumentVerificationStatus.REJECTED && (!document.expiresAt || document.expiresAt > new Date());
   }
 
   private async getVendor(userId: string) {
