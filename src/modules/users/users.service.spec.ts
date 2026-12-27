@@ -1,6 +1,11 @@
 import { ValidationPipe } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
-import { AccountStatus, BuyerType, UserRole } from '../../generated/prisma/enums.js';
+import {
+  AccountStatus,
+  BuyerKycStatus,
+  BuyerType,
+  UserRole,
+} from '../../generated/prisma/enums.js';
 import type { PrismaService } from '../../database/prisma.service.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
 import { UsersService } from './users.service.js';
@@ -31,13 +36,28 @@ describe('UsersService', () => {
       user: {
         findUnique: vi.fn().mockResolvedValue({
           role: UserRole.BUYER,
-          buyerProfile: { buyerType: BuyerType.INDIVIDUAL },
+          buyerProfile: { id: 'bp-1', buyerType: BuyerType.INDIVIDUAL, kycStatus: BuyerKycStatus.UNVERIFIED },
         }),
       },
     } as unknown as PrismaService;
 
     await expect(
       new UsersService(database).updateMyProfile('user-id', { companyName: 'Not Allowed' }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+  });
+
+  it('locks legal identity fields after buyer KYC is verified', async () => {
+    const database = {
+      user: {
+        findUnique: vi.fn().mockResolvedValue({
+          role: UserRole.BUYER,
+          buyerProfile: { id: 'bp-1', buyerType: BuyerType.BUSINESS, kycStatus: BuyerKycStatus.VERIFIED },
+        }),
+      },
+    } as unknown as PrismaService;
+
+    await expect(
+      new UsersService(database).updateMyProfile('user-id', { taxCode: '0312345678' }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
   });
 

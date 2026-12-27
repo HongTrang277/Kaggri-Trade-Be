@@ -84,6 +84,31 @@ enum BuyerType {
   BUSINESS
 }
 
+enum BuyerBusinessType {
+  COMPANY_LIMITED
+  JOINT_STOCK
+  HOUSEHOLD_BUSINESS
+  COOPERATIVE
+  RESTAURANT_CHAIN
+  OTHER
+}
+
+enum BuyerKycStatus {
+  UNVERIFIED
+  PENDING_REVIEW
+  VERIFIED
+  REJECTED
+}
+
+enum BuyerDocumentType {
+  BUSINESS_REGISTRATION
+  TAX_REGISTRATION
+  REPRESENTATIVE_ID
+  FOOD_SAFETY_CERTIFICATE
+  AUTHORIZATION_LETTER
+  OTHER
+}
+
 enum VendorApprovalStatus {
   NOT_SUBMITTED
   PENDING_REVIEW
@@ -258,17 +283,50 @@ model User {
 }
 
 model BuyerProfile {
-  id          String    @id @default(uuid()) @db.Uuid
-  userId      String    @unique @db.Uuid
-  buyerType   BuyerType
-  companyName String?   @db.VarChar(200)
-  taxCode     String?   @db.VarChar(64)
-  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                     String             @id @default(uuid()) @db.Uuid
+  userId                 String             @unique @db.Uuid
+  buyerType              BuyerType
+  businessType           BuyerBusinessType?
+  companyName            String?            @db.VarChar(200)
+  taxCode                String?            @db.VarChar(64)
+  registrationNumber     String?            @db.VarChar(100)
+  headquartersAddress    String?            @db.VarChar(500)
+  province               String?            @db.VarChar(100)
+  district               String?            @db.VarChar(100)
+  representativePosition String?            @db.VarChar(150)
+  invoiceEmail           String?            @db.VarChar(320)
+  invoiceAddress         String?            @db.VarChar(500)
+  bankName               String?            @db.VarChar(150)
+  bankAccountNumber      String?            @db.VarChar(64)
+  bankAccountHolder      String?            @db.VarChar(150)
+  kycStatus              BuyerKycStatus     @default(UNVERIFIED)
+  createdAt              DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime           @updatedAt @db.Timestamptz(3)
+  user                   User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documents              BuyerDocument[]
 
   @@index([buyerType])
+  @@index([kycStatus])
   @@map("buyer_profiles")
+}
+
+model BuyerDocument {
+  id                 String                     @id @default(uuid()) @db.Uuid
+  buyerProfileId     String                     @db.Uuid
+  documentType       BuyerDocumentType
+  originalFileName   String                     @db.VarChar(255)
+  storageKey         String                     @unique @db.VarChar(500)
+  mimeType           String                     @db.VarChar(100)
+  sizeBytes          Int
+  sha256Hash         String                     @db.Char(64)
+  verificationStatus DocumentVerificationStatus @default(UPLOADED)
+  issuedAt           DateTime?                  @db.Date
+  expiresAt          DateTime?                  @db.Date
+  uploadedAt         DateTime                   @default(now()) @db.Timestamptz(3)
+  buyerProfile       BuyerProfile               @relation(fields: [buyerProfileId], references: [id], onDelete: Cascade)
+
+  @@index([buyerProfileId, documentType])
+  @@map("buyer_documents")
 }
 
 model VendorProfile {
