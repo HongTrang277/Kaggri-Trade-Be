@@ -9,6 +9,7 @@ import {
   safeSummary,
   writeJsonReport,
 } from './lib/pbl6-v2-env.mjs';
+import { DELIVERY_REGION } from './lib/province-region.mjs';
 
 const envInfo = loadValidatedDemoEnv();
 const db = await connectVerifiedDemoDb(envInfo);
@@ -113,12 +114,7 @@ try {
       JOIN vendor_orders vo ON vo.id = oi."vendorOrderId"
       JOIN parent_orders po ON po.id = vo."parentOrderId"
       JOIN product_revisions pr ON pr.id = oi."publishedRevisionId"
-      JOIN provinces prov ON LOWER(prov.name) = LOWER(
-        CASE
-          WHEN LOWER(TRIM(COALESCE(po."deliveryAddressSnapshot"->>'province', ''))) IN ('hồ chí minh', 'tp. hồ chí minh', 'tp hồ chí minh', 'thành phố hồ chí minh', 'tp.hcm', 'tphcm') THEN 'TP. Hồ Chí Minh'
-          ELSE TRIM(COALESCE(po."deliveryAddressSnapshot"->>'province', ''))
-        END
-      )
+      JOIN ${DELIVERY_REGION}
       WHERE pr."catalogItemCode" IS NOT NULL
         AND po.status NOT IN ('CANCELLED', 'PAYMENT_EXPIRED', 'CONFIRMATION_EXPIRED')
         AND vo.status <> 'CANCELLED'
@@ -154,12 +150,7 @@ try {
     JOIN vendor_orders vo ON vo.id = oi."vendorOrderId"
     JOIN parent_orders po ON po.id = vo."parentOrderId"
     JOIN product_revisions pr ON pr.id = oi."publishedRevisionId"
-    JOIN provinces prov ON LOWER(prov.name) = LOWER(
-      CASE
-        WHEN LOWER(TRIM(COALESCE(po."deliveryAddressSnapshot"->>'province', ''))) IN ('hồ chí minh', 'tp. hồ chí minh', 'tp hồ chí minh', 'thành phố hồ chí minh', 'tp.hcm', 'tphcm') THEN 'TP. Hồ Chí Minh'
-        ELSE TRIM(COALESCE(po."deliveryAddressSnapshot"->>'province', ''))
-      END
-    )
+    JOIN ${DELIVERY_REGION}
     WHERE pr."catalogItemCode" IS NOT NULL
       AND po.status NOT IN ('CANCELLED', 'PAYMENT_EXPIRED', 'CONFIRMATION_EXPIRED')
       AND vo.status <> 'CANCELLED'

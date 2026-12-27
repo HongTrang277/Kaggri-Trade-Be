@@ -10,6 +10,7 @@ import {
   safeSummary,
   writeJsonReport,
 } from './lib/pbl6-v2-env.mjs';
+import { DELIVERY_REGION } from './lib/province-region.mjs';
 
 const envInfo = loadValidatedDemoEnv();
 const db = await connectVerifiedDemoDb(envInfo);
@@ -116,7 +117,7 @@ try {
       JOIN parent_orders po ON po.id = vo."parentOrderId"
       JOIN products p ON p.id = oi."productId"
       JOIN product_revisions pr ON pr.id = oi."publishedRevisionId"
-      LEFT JOIN provinces prov ON LOWER(prov.name) = LOWER(COALESCE(po."deliveryAddressSnapshot"->>'province', ''))
+      LEFT JOIN ${DELIVERY_REGION}
       WHERE po.status NOT IN ('CANCELLED', 'PAYMENT_EXPIRED', 'CONFIRMATION_EXPIRED')
       ORDER BY po."createdAt" ASC, oi.id ASC
     `)

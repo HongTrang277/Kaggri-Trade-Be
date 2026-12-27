@@ -7,6 +7,7 @@ import {
   safeSummary,
   writeJsonReport,
 } from './lib/pbl6-v2-env.mjs';
+import { DELIVERY_REGION } from './lib/province-region.mjs';
 
 const args = new Set(process.argv.slice(2));
 const outName = args.has('--before') ? 'v21-audit-before.json' : 'v21-audit-latest.json';
@@ -53,8 +54,8 @@ try {
     FROM parent_orders po
     JOIN vendor_orders vo ON vo."parentOrderId" = po.id
     JOIN order_items oi ON oi."vendorOrderId" = vo.id
-    LEFT JOIN provinces prov ON LOWER(prov.name) = LOWER(TRIM(COALESCE(po."deliveryAddressSnapshot"->>'province', '')))
-    WHERE prov.code IS NULL
+    LEFT JOIN ${DELIVERY_REGION}
+    WHERE prov.name IS NULL
     GROUP BY po.id, po."orderNumber", po.status, po."deliveryAddressSnapshot"->>'province'
     ORDER BY po."createdAt" ASC
   `);
@@ -146,7 +147,7 @@ try {
       FROM order_items oi
       JOIN vendor_orders vo ON vo.id = oi."vendorOrderId"
       JOIN parent_orders po ON po.id = vo."parentOrderId"
-      LEFT JOIN provinces prov ON LOWER(prov.name) = LOWER(TRIM(COALESCE(po."deliveryAddressSnapshot"->>'province', '')))
+      LEFT JOIN ${DELIVERY_REGION}
       WHERE oi."saleUnitSnapshot" = 'KG'
         AND po.status NOT IN ('CANCELLED', 'PAYMENT_EXPIRED', 'CONFIRMATION_EXPIRED')
     `);
