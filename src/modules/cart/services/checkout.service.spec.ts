@@ -105,6 +105,23 @@ describe('CheckoutService', () => {
       expect(tx.checkoutQuoteItem.create.mock.calls[0][0].data.sourceCartItemId).toBeNull();
     });
 
+    it('tính phí vận chuyển từ kho của nhà cung cấp trước khi mở transaction', async () => {
+      const { service, prisma, shippingProvider } = makeService();
+      const stocked = product(100);
+      const warehouse = { district: 'Đông Anh', province: { name: 'Hà Nội' } };
+      prisma.product = {
+        findUnique: vi.fn().mockResolvedValue({
+          ...stocked,
+          publishedRevision: { ...stocked.publishedRevision, originProvince: 'Lâm Đồng', warehouse },
+        }),
+      };
+
+      await service.createRecurringQuote('b-1', input);
+
+      expect(shippingProvider.calculateShippingFee.mock.calls[0][0].items[0]).toMatchObject({ originProvince: 'Hà Nội', originDistrict: 'Đông Anh' });
+      expect(shippingProvider.calculateShippingFee.mock.invocationCallOrder[0]).toBeLessThan(prisma.$transaction.mock.invocationCallOrder[0]);
+    });
+
     it('chuyển sang đặt trước hoặc báo thiếu hàng theo tồn kho hiện tại', async () => {
       const { service, prisma } = makeService();
       prisma.product = { findUnique: vi.fn().mockResolvedValueOnce(product(3, true)).mockResolvedValue(product(3)) };

@@ -6,6 +6,7 @@ import { CartController } from './controllers/cart.controller.js';
 import { CheckoutController } from './controllers/checkout.controller.js';
 import { CartService } from './services/cart.service.js';
 import { CheckoutService } from './services/checkout.service.js';
+import { GhnShippingQuoteProvider } from './services/ghn-shipping.provider.js';
 import { DemoShippingQuoteProvider, SHIPPING_QUOTE_PROVIDER } from './services/shipping-quote.provider.js';
 import { CheckoutQuoteContractService } from './contracts/checkout-quote.contract.js';
 
@@ -19,7 +20,7 @@ import { CheckoutQuoteContractService } from './contracts/checkout-quote.contrac
     DemoShippingQuoteProvider,
     {
       provide: SHIPPING_QUOTE_PROVIDER,
-      useClass: DemoShippingQuoteProvider,
+      useClass: GhnShippingQuoteProvider,
     },
   ],
   exports: [

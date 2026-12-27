@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiExtraModels, ApiOperation, ApiResponse, ApiTags, getSchemaPath } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator.js';
 import { Roles } from '../../../common/decorators/roles.decorator.js';
 import { ApiDataResponse } from '../../../common/swagger/api-response.decorators.js';
@@ -11,8 +11,10 @@ import {
   CheckoutPreviewResponseDto,
   CheckoutQuotePaginationResponseDto,
   CheckoutQuoteResponseDto,
+  DeliveryAreaResponseDto,
 } from '../dto/checkout-response.dto.js';
 import { CheckoutService } from '../services/checkout.service.js';
+import { DELIVERY_AREAS } from '../services/ghn-areas.js';
 
 @ApiTags('Thanh toán & Báo giá')
 @ApiBearerAuth()
@@ -31,6 +33,14 @@ export class CheckoutController {
   @ApiDataResponse(CheckoutPreviewResponseDto, 201, 'Báo giá đã được tạo thành công')
   preview(@CurrentUser() user: AuthenticatedUser, @Body() dto: CheckoutPreviewDto) {
     return this.service.preview(user.id, dto);
+  }
+
+  @Get('delivery-areas')
+  @ApiOperation({ summary: 'Danh sách tỉnh/thành và phường/xã hiện hành để chọn địa chỉ giao hàng' })
+  @ApiExtraModels(DeliveryAreaResponseDto)
+  @ApiResponse({ status: 200, description: 'Danh sách tỉnh/thành kèm phường/xã', schema: { type: 'object', properties: { data: { type: 'array', items: { $ref: getSchemaPath(DeliveryAreaResponseDto) } } } } })
+  listDeliveryAreas(): DeliveryAreaResponseDto[] {
+    return DELIVERY_AREAS;
   }
 
   @Get('quotes')

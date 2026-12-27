@@ -2,6 +2,14 @@ import { ApiProperty } from '@nestjs/swagger';
 import { CheckoutType, SaleUnit } from '../../../generated/prisma/enums.js';
 import { DeliveryAddressDto } from './checkout.dto.js';
 
+export class DeliveryAreaResponseDto {
+  @ApiProperty({ description: 'Tên tỉnh/thành phố' })
+  province!: string;
+
+  @ApiProperty({ type: [String], description: 'Tên các phường/xã/đặc khu thuộc tỉnh' })
+  wards!: string[];
+}
+
 export class QuoteItemResponseDto {
   @ApiProperty({ description: 'ID định danh của dòng báo giá' })
   id!: string;

@@ -18,14 +18,18 @@ import { SHIPPING_QUOTE_PROVIDER, type ShippingQuoteProvider } from './shipping-
 
 const PRODUCT_INCLUDE = {
   vendor: { select: { id: true, displayName: true, userId: true } },
-  publishedRevision: { include: { category: true } },
+  publishedRevision: {
+    include: { category: true, warehouse: { select: { district: true, province: { select: { name: true } } } } },
+  },
   inventory: true,
 } satisfies Prisma.ProductInclude;
 
 type CheckoutProduct = Prisma.ProductGetPayload<{ include: typeof PRODUCT_INCLUDE }>;
 
 interface PreparedItem {
-  originProvince?: string | null;
+  originProvince: string | null;
+  originDistrict: string | null;
+  packWeightKg: number | null;
   cartItemId: string | null;
   cartItemUpdatedAt?: Date | null;
   productId: string;
@@ -39,6 +43,15 @@ interface PreparedItem {
   minimumOrderQuantitySnapshot: number;
   lineSubtotalVnd: number;
   availabilityAtPreview: CheckoutType;
+}
+
+interface PricedVendorGroup {
+  vendorId: string;
+  vendorDisplayName: string;
+  items: PreparedItem[];
+  merchandiseSubtotalVnd: number;
+  shippingFeeVnd: number;
+  totalVnd: number;
 }
 
 @Injectable()
@@ -106,9 +119,13 @@ export class CheckoutService {
       preparedItems.push(await this.prepareItem(item.product, item.quantity, item));
     }
 
-    // Nhóm theo CheckoutType: IN_STOCK và PREORDER
-    const inStockItems = preparedItems.filter((i) => i.availabilityAtPreview === CheckoutType.IN_STOCK);
-    const preorderItems = preparedItems.filter((i) => i.availabilityAtPreview === CheckoutType.PREORDER);
+    // Nhóm theo CheckoutType: IN_STOCK và PREORDER, tính phí vận chuyển trước khi mở transaction
+    const quoteDrafts = await Promise.all(
+      [CheckoutType.IN_STOCK, CheckoutType.PREORDER]
+        .map((type) => ({ type, items: preparedItems.filter((i) => i.availabilityAtPreview === type) }))
+        .filter(({ items }) => items.length > 0)
+        .map(async ({ type, items }) => ({ type, groups: await this.priceVendorGroups(items, dto.deliveryAddress) })),
+    );
 
     const createdQuotes: CheckoutQuoteResponseDto[] = [];
     const now = new Date();
@@ -116,13 +133,8 @@ export class CheckoutService {
 
     // Xử lý tạo Quote cho từng nhóm trong database transaction
     await this.prisma.$transaction(async (tx) => {
-      if (inStockItems.length > 0) {
-        const quote = await this.createQuoteRecord(tx, buyerId, CheckoutType.IN_STOCK, inStockItems, dto.deliveryAddress, expiresAt);
-        createdQuotes.push(quote);
-      }
-      if (preorderItems.length > 0) {
-        const quote = await this.createQuoteRecord(tx, buyerId, CheckoutType.PREORDER, preorderItems, dto.deliveryAddress, expiresAt);
-        createdQuotes.push(quote);
+      for (const { type, groups } of quoteDrafts) {
+        createdQuotes.push(await this.createQuoteRecord(tx, buyerId, type, groups, dto.deliveryAddress, expiresAt));
       }
     });
 
@@ -156,9 +168,10 @@ export class CheckoutService {
     input: { occurrenceId: string; productId: string; quantity: Prisma.Decimal; deliveryAddress: DeliveryAddressDto },
   ): Promise<CheckoutQuoteResponseDto> {
     const item = await this.prepareItem(await this.getProduct(input.productId), input.quantity);
+    const groups = await this.priceVendorGroups([item], input.deliveryAddress);
     const expiresAt = new Date(Date.now() + this.quoteTtlMinutes * 60 * 1000);
     return this.prisma.$transaction((tx) =>
-      this.createQuoteRecord(tx, buyerId, item.availabilityAtPreview, [item], input.deliveryAddress, expiresAt, input.occurrenceId),
+      this.createQuoteRecord(tx, buyerId, item.availabilityAtPreview, groups, input.deliveryAddress, expiresAt, input.occurrenceId),
     );
   }
 
@@ -366,7 +379,9 @@ export class CheckoutService {
       .toNumber();
 
     return {
-      originProvince: rev.originProvince,
+      originProvince: rev.warehouse?.province.name ?? rev.originProvince,
+      originDistrict: rev.warehouse ? rev.warehouse.district : rev.originDistrict,
+      packWeightKg: rev.packWeightKg ? new Prisma.Decimal(rev.packWeightKg).toNumber() : null,
       cartItemId: cartItem?.id ?? null,
       cartItemUpdatedAt: cartItem?.updatedAt ?? null,
       productId: p.id,
@@ -383,16 +398,8 @@ export class CheckoutService {
     };
   }
 
-  private async createQuoteRecord(
-    tx: Prisma.TransactionClient,
-    buyerId: string,
-    checkoutType: CheckoutType,
-    items: PreparedItem[],
-    deliveryAddress: DeliveryAddressDto,
-    expiresAt: Date,
-    recurringOccurrenceId?: string,
-  ): Promise<CheckoutQuoteResponseDto> {
-    // Nhóm items theo Vendor
+  /** Nhóm sản phẩm theo Vendor rồi tính tiền hàng và phí vận chuyển của từng nhóm. */
+  private async priceVendorGroups(items: PreparedItem[], deliveryAddress: DeliveryAddressDto): Promise<PricedVendorGroup[]> {
     const vendorMap = new Map<string, PreparedItem[]>();
     for (const item of items) {
       const list = vendorMap.get(item.vendorId) || [];
@@ -400,45 +407,49 @@ export class CheckoutService {
       vendorMap.set(item.vendorId, list);
     }
 
-    // Tính phí vận chuyển và tạm tính theo từng Vendor group
-    let quoteMerchandiseSubtotal = 0;
-    let quoteShippingFee = 0;
+    return Promise.all(
+      [...vendorMap].map(async ([vendorId, vendorItems]) => {
+        const merchandiseSubtotalVnd = vendorItems.reduce((acc, cur) => acc + cur.lineSubtotalVnd, 0);
+        const shippingFeeVnd = await this.shippingProvider.calculateShippingFee({
+          vendorId,
+          items: vendorItems.map((i) => ({
+            productId: i.productId,
+            quantity: i.quantity,
+            unit: i.saleUnitSnapshot,
+            packWeightKg: i.packWeightKg,
+            originProvince: i.originProvince,
+            originDistrict: i.originDistrict,
+          })),
+          deliveryAddress: {
+            province: deliveryAddress.province,
+            district: deliveryAddress.district,
+            ward: deliveryAddress.ward,
+            addressLine: deliveryAddress.addressLine,
+          },
+        });
+        return {
+          vendorId,
+          vendorDisplayName: vendorItems[0]?.vendorDisplayName || 'Nhà cung cấp',
+          items: vendorItems,
+          merchandiseSubtotalVnd,
+          shippingFeeVnd,
+          totalVnd: merchandiseSubtotalVnd + shippingFeeVnd,
+        };
+      }),
+    );
+  }
 
-    const calculatedGroups: Array<{
-      vendorId: string;
-      vendorDisplayName: string;
-      items: PreparedItem[];
-      merchandiseSubtotalVnd: number;
-      shippingFeeVnd: number;
-      totalVnd: number;
-    }> = [];
-
-    for (const [vendorId, vendorItems] of vendorMap.entries()) {
-      const groupMerchandiseSubtotal = vendorItems.reduce((acc, cur) => acc + cur.lineSubtotalVnd, 0);
-      const shippingFee = await this.shippingProvider.calculateShippingFee({
-        vendorId,
-        items: vendorItems.map((i) => ({ productId: i.productId, quantity: i.quantity, unit:i.saleUnitSnapshot, originProvince:i.originProvince })),
-        deliveryAddress: {
-          province: deliveryAddress.province,
-          district: deliveryAddress.district,
-          ward: deliveryAddress.ward,
-          addressLine: deliveryAddress.addressLine,
-        },
-      });
-
-      quoteMerchandiseSubtotal += groupMerchandiseSubtotal;
-      quoteShippingFee += shippingFee;
-
-      calculatedGroups.push({
-        vendorId,
-        vendorDisplayName: vendorItems[0]?.vendorDisplayName || 'Nhà cung cấp',
-        items: vendorItems,
-        merchandiseSubtotalVnd: groupMerchandiseSubtotal,
-        shippingFeeVnd: shippingFee,
-        totalVnd: groupMerchandiseSubtotal + shippingFee,
-      });
-    }
-
+  private async createQuoteRecord(
+    tx: Prisma.TransactionClient,
+    buyerId: string,
+    checkoutType: CheckoutType,
+    groups: PricedVendorGroup[],
+    deliveryAddress: DeliveryAddressDto,
+    expiresAt: Date,
+    recurringOccurrenceId?: string,
+  ): Promise<CheckoutQuoteResponseDto> {
+    const quoteMerchandiseSubtotal = groups.reduce((total, group) => total + group.merchandiseSubtotalVnd, 0);
+    const quoteShippingFee = groups.reduce((total, group) => total + group.shippingFeeVnd, 0);
     const quoteTotal = quoteMerchandiseSubtotal + quoteShippingFee;
 
     // Tạo bản ghi CheckoutQuote
@@ -459,7 +470,7 @@ export class CheckoutService {
     const responseItems: QuoteItemResponseDto[] = [];
 
     // Tạo các CheckoutQuoteVendorGroup và CheckoutQuoteItem
-    for (const group of calculatedGroups) {
+    for (const group of groups) {
       const createdGroup = await tx.checkoutQuoteVendorGroup.create({
         data: {
           quoteId: createdQuote.id,
