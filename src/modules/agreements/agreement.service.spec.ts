@@ -1,4 +1,3 @@
-import { ConfigService } from '@nestjs/config';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../database/prisma.service.js';
 import { AgreementSignerRole, VendorAgreementStatus } from '../../generated/prisma/enums.js';
@@ -34,7 +33,7 @@ const setup = (options: { agreement?: any; moved?: number } = {}) => {
     render: vi.fn(async () => ({ fileKey: 'agreements/new.pdf', hash: 'b'.repeat(64) })),
     createDocument: vi.fn(), discard: vi.fn(),
   };
-  const service = new AgreementService(db as PrismaService, new ConfigService({ AGREEMENT_TEMPLATE_VERSION: '1.0' }), {} as FileStorageService, signing as DocumentSigningService);
+  const service = new AgreementService(db as PrismaService, {} as FileStorageService, signing as DocumentSigningService);
   service.onModuleInit();
   return { service, db, tx, signing, handler: handler! };
 };
@@ -52,6 +51,20 @@ describe('AgreementService', () => {
     expect(text).toContain('HTX Đà Lạt');
     expect(text).not.toContain('____'); // handwritten signature lines are replaced by the signature page
     expect(signing.createDocument).toHaveBeenCalledWith(tx, expect.objectContaining({ vendorId: 'vendor', subject: { vendorAgreementId: 'agreement' } }));
+  });
+
+  it('renders the Vietnamese template v2.1 with every placeholder filled and whole paragraphs', async () => {
+    const { service, db, signing } = setup();
+    await service.ensureAgreement('application', 'admin');
+    expect(db.agreementTemplate.create).toHaveBeenCalledWith({ data: expect.objectContaining({ version: '2.1', templateFileKey: 'templates/vendor-cooperation-agreement-v2.1.md' }) });
+    const text = signing.render.mock.calls[0][1].blocks.map((block: any) => block.text ?? '').join('\n');
+    expect(text).toContain('THỎA THUẬN HỢP TÁC NHÀ CUNG CẤP');
+    expect(text).toContain('HTX Đà Lạt');
+    expect(text).toContain('Loại hình kinh doanh: Hợp tác xã');
+    expect(text).toContain('Không áp dụng');
+    expect(text).not.toMatch(/MISSING|REQUIRED|\{\{/);
+    // A sentence split over two source lines would print as two paragraphs.
+    expect(text).toContain('sau khi hồ sơ nhà cung cấp đã được Bên A phê duyệt');
   });
 
   it('removes the rendered file when saving the agreement fails', async () => {

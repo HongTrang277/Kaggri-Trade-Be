@@ -18,6 +18,8 @@ interface RegisterEntry {
   issuedAt: string;
   revokedAt?: string;
   reason?: string;
+  /** Issued by another copy of this service that shares the CA key; only its revocation is known here. */
+  external?: boolean;
 }
 
 /** Holds the demo CA and Kaggri's own signing key. Vendor private keys never reach this service. */
@@ -62,8 +64,14 @@ export class SigningAuthority {
 
   revoke(serialNumber: string, reason: string, actor: string): Promise<Date> {
     return this.exclusive(async () => {
-      const entry = this.register.find((item) => item.serialNumber === serialNumber);
-      if (!entry) throw new Error('Unknown certificate');
+      let entry = this.register.find((item) => item.serialNumber === serialNumber);
+      if (!entry) {
+        // Team members run their own copy of this service with the shared CA key, so a certificate issued on another
+        // machine is missing from this register. It is still ours to revoke: record it so this CRL lists it too.
+        if (!/^(?:[0-9a-f]{2}){1,20}$/.test(serialNumber)) throw new Error('Invalid serial number');
+        entry = { serialNumber, commonName: '', organization: '', issuedAt: '', external: true };
+        this.register.push(entry);
+      }
       if (!entry.revokedAt) {
         entry.revokedAt = new Date().toISOString();
         entry.reason = reason;

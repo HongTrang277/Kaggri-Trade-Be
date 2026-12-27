@@ -12,6 +12,7 @@ import {
   MinLength,
 } from 'class-validator';
 import { BuyerType, UserRole } from '../../../generated/prisma/enums.js';
+import { E164_PHONE, NormalizePhone } from '../../../common/utils/phone.js';
 
 export class RegisterDto {
   @ApiProperty({ enum: [UserRole.BUYER, UserRole.VENDOR] })
@@ -37,10 +38,11 @@ export class RegisterDto {
   @Length(2, 150)
   fullName!: string;
 
-  @ApiPropertyOptional({ example: '+84901234567' })
+  @ApiPropertyOptional({ example: '0901234567', description: 'Số dạng 09xxxxxxxx được tự đổi sang +849xxxxxxxx' })
+  @NormalizePhone()
   @IsOptional()
   @IsString()
-  @Matches(/^\+?[1-9]\d{7,14}$/)
+  @Matches(E164_PHONE, { message: 'Số điện thoại không hợp lệ' })
   phone?: string;
 
   @ApiPropertyOptional({ enum: BuyerType, description: 'Required when role is BUYER' })

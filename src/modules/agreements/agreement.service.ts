@@ -2,7 +2,6 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { HttpStatus, Inject, Injectable, type OnModuleInit } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '../../generated/prisma/client.js';
 import {
   AccountStatus,
@@ -19,25 +18,35 @@ import { ErrorCode } from '../../common/errors/error-code.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { markdownBlocks } from '../../signing-core/document-pdf.js';
 import { sha256 } from '../../storage/file-validation.js';
+import { vietnamToday } from '../../common/utils/vietnam-date.js';
 import { FILE_STORAGE, type FileStorageService } from '../../storage/file-storage.service.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { DocumentSigningService } from '../signing/document-signing.service.js';
 import type { DocumentSignedEvent, RequestEvidence, SigningEvent } from '../signing/signing.types.js';
 
 const DOCUMENT_TITLE = 'Thỏa thuận hợp tác nhà cung cấp';
+/**
+ * The template file and its version change together. A changed file needs a new file name and version, and the old
+ * file must stay: the database stores each version's hash (and agreements point at it), and the team shares one
+ * database while working on different commits. Each paragraph is one line: every line becomes its own PDF paragraph.
+ */
+const TEMPLATE = { path: 'templates/vendor-cooperation-agreement-v2.1.md', version: '2.1' } as const;
+/** DD/MM/YYYY on the Vietnamese calendar. */
+const formatVietnamDate = (date: Date): string => vietnamToday(date).split('-').reverse().join('/');
+const BUSINESS_TYPE_LABELS: Record<string, string> = {
+  INDIVIDUAL_PRODUCER: 'Cá nhân sản xuất',
+  HOUSEHOLD_BUSINESS: 'Hộ kinh doanh',
+  COOPERATIVE: 'Hợp tác xã',
+  ENTERPRISE: 'Doanh nghiệp',
+};
 
 @Injectable()
 export class AgreementService implements OnModuleInit {
-  private readonly templateVersion: string;
-
   constructor(
     private readonly prisma: PrismaService,
-    config: ConfigService,
     @Inject(FILE_STORAGE) private readonly storage: FileStorageService,
     private readonly signing: DocumentSigningService,
-  ) {
-    this.templateVersion = config.get<string>('AGREEMENT_TEMPLATE_VERSION') ?? '1.0';
-  }
+  ) {}
 
   onModuleInit(): void {
     this.signing.registerHandler('VENDOR_AGREEMENT', {
@@ -146,16 +155,16 @@ export class AgreementService implements OnModuleInit {
   }
 
   private async ensureTemplate() {
-    const path = 'templates/vendor-cooperation-agreement-v1.md';
+    const { path, version } = TEMPLATE;
     const raw = await readFile(resolve(path), 'utf8');
     const content = Buffer.from(raw.replace(/\r\n/g, '\n'), 'utf8');
     const templateHash = sha256(content);
-    const existing = await this.prisma.agreementTemplate.findUnique({ where: { documentType_version: { documentType: AgreementDocumentType.VENDOR_COOPERATION_AGREEMENT, version: this.templateVersion } } });
+    const existing = await this.prisma.agreementTemplate.findUnique({ where: { documentType_version: { documentType: AgreementDocumentType.VENDOR_COOPERATION_AGREEMENT, version } } });
     if (existing) {
       if (existing.templateHash !== templateHash) throw new AppException(ErrorCode.CONFLICT, 'Template content changed without a version increment', HttpStatus.CONFLICT);
       return existing;
     }
-    return this.prisma.agreementTemplate.create({ data: { documentType: AgreementDocumentType.VENDOR_COOPERATION_AGREEMENT, version: this.templateVersion, templateFileKey: path, templateHash, status: AgreementTemplateStatus.ACTIVE } });
+    return this.prisma.agreementTemplate.create({ data: { documentType: AgreementDocumentType.VENDOR_COOPERATION_AGREEMENT, version, templateFileKey: path, templateHash, status: AgreementTemplateStatus.ACTIVE } });
   }
 
   private renderTemplate(template: string, values: Record<string, string>) { return template.replace(/\{\{([A-Z_]+)\}\}/g, (_match, key: string) => values[key] ?? `[MISSING:${key}]`); }
@@ -164,20 +173,20 @@ export class AgreementService implements OnModuleInit {
     application: { vendorId: string; legalName: string | null; businessType: string | null; representativeName: string | null; registrationNumber: string | null },
     agreementNumber: string, templateVersion: string, createdAt: Date,
   ) {
-    const template = await readFile(resolve('templates/vendor-cooperation-agreement-v1.md'), 'utf8');
+    const template = await readFile(resolve(TEMPLATE.path), 'utf8');
     const rendered = this.renderTemplate(template, {
       AGREEMENT_NUMBER: agreementNumber,
       TEMPLATE_VERSION: templateVersion,
-      CREATED_DATE: createdAt.toISOString().slice(0, 10),
-      KAGGRI_LEGAL_NAME: 'Kaggri [LEGAL ENTITY NAME - CONFIGURATION REQUIRED]',
+      CREATED_DATE: formatVietnamDate(createdAt),
+      KAGGRI_LEGAL_NAME: 'Sàn giao dịch nông sản Kaggri Trade (bản demo PBL6)',
       VENDOR_LEGAL_NAME: application.legalName ?? '',
-      VENDOR_BUSINESS_TYPE: application.businessType ?? '',
+      VENDOR_BUSINESS_TYPE: (application.businessType && BUSINESS_TYPE_LABELS[application.businessType]) ?? application.businessType ?? '',
       VENDOR_REPRESENTATIVE: application.representativeName ?? '',
-      VENDOR_REGISTRATION_INFO: application.registrationNumber ?? 'Not applicable',
-      COMMISSION_POLICY_REFERENCE: '[APPROVED POLICY REFERENCE REQUIRED]',
-      EFFECTIVE_TERM: '[AUTHORIZED BUSINESS CONFIGURATION REQUIRED]',
+      VENDOR_REGISTRATION_INFO: application.registrationNumber || 'Không áp dụng (cá nhân sản xuất)',
+      COMMISSION_POLICY_REFERENCE: 'theo Chính sách phí dịch vụ đang công bố trên Kaggri Trade tại thời điểm phát sinh đơn hàng.',
+      EFFECTIVE_TERM: 'có hiệu lực từ khi Bên A ký xác nhận, thời hạn 12 tháng và tự động gia hạn từng 12 tháng nếu không bên nào thông báo chấm dứt trước ít nhất 30 ngày.',
     });
-    // The template ends with blank lines for handwritten signatures; the digital signature page replaces them.
+    // Older templates end with blank lines for handwritten signatures; the digital signature page replaces them.
     const body = rendered.split(/^## Signatures\s*$/m)[0]!;
     return this.signing.render(`agreements/${application.vendorId}`, { title: DOCUMENT_TITLE, reference: agreementNumber, blocks: markdownBlocks(body) });
   }

@@ -88,7 +88,17 @@ describe('signing service', () => {
     const revoke = () => call('post', 'certificates/revoke').send({ serialNumber, reason: 'Mất máy', actor: 'u' }).expect(200);
     const first = (await revoke()).body.revokedAt;
     expect((await revoke()).body.revokedAt).toBe(first);
-    await call('post', 'certificates/revoke').send({ serialNumber: 'ff', reason: 'x', actor: 'u' }).expect(400);
+    await call('post', 'certificates/revoke').send({ serialNumber: 'abc', reason: 'x', actor: 'u' }).expect(400);
     expect((await call('get', 'revocation-list').expect(200)).body.crl.length).toBeGreaterThan(100);
+  });
+
+  it('revokes a certificate that another copy of the service issued with the shared CA key', async () => {
+    const before = (await call('get', 'revocation-list').expect(200)).body.crl;
+    const serialNumber = '0a1b2c3d4e5f60718293a4b5c6d7e8f9';
+    const { revokedAt } = (await call('post', 'certificates/revoke').send({ serialNumber, reason: 'Thay bằng chữ ký số mới', actor: 'u' }).expect(200)).body;
+    expect(Number.isNaN(Date.parse(revokedAt))).toBe(false);
+    const register = JSON.parse(await readFile(join(directory, 'register.json'), 'utf8'));
+    expect(register).toContainEqual(expect.objectContaining({ serialNumber, external: true, revokedAt }));
+    expect((await call('get', 'revocation-list').expect(200)).body.crl.length).toBeGreaterThan(before.length);
   });
 });
