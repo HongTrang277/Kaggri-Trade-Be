@@ -5,6 +5,7 @@ import { ErrorCode } from '../../../common/errors/error-code.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { CheckoutType, ProductVisibility, SaleUnit } from '../../../generated/prisma/enums.js';
 import { Prisma } from '../../../generated/prisma/client.js';
+import { unitPriceFor } from '../../products/price-tiers.js';
 import { VendorEligibilityService } from '../../vendor-eligibility/vendor-eligibility.service.js';
 import { type CheckoutPreviewDto, type DeliveryAddressDto, type ListQuotesQueryDto, QuoteFilterStatus } from '../dto/checkout.dto.js';
 import type {
@@ -373,7 +374,8 @@ export class CheckoutService {
     }
 
     // Tính thành tiền dòng sản phẩm làm tròn HALF_UP
-    const lineSubtotal = new Prisma.Decimal(rev.unitPriceVnd)
+    const unitPriceVnd = unitPriceFor(rev, requestedQtyDec);
+    const lineSubtotal = new Prisma.Decimal(unitPriceVnd)
       .times(requestedQtyDec)
       .toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP)
       .toNumber();
@@ -390,7 +392,7 @@ export class CheckoutService {
       publishedRevisionId: rev.id,
       productNameSnapshot: rev.name,
       saleUnitSnapshot: rev.saleUnit,
-      unitPriceVnd: rev.unitPriceVnd,
+      unitPriceVnd,
       quantity: requestedQtyDec.toNumber(),
       minimumOrderQuantitySnapshot: new Prisma.Decimal(rev.minimumOrderQuantity).toNumber(),
       lineSubtotalVnd: lineSubtotal,

@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { SaleUnit } from '../../../generated/prisma/enums.js';
+import { PriceTierDto } from './product.dto.js';
 
 export class PublicProductResponseDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
@@ -10,6 +11,7 @@ export class PublicProductResponseDto {
   @ApiProperty() description!: string;
   @ApiProperty({ enum: SaleUnit }) saleUnit!: SaleUnit;
   @ApiProperty({ example: 32000 }) unitPriceVnd!: number;
+  @ApiProperty({ type: [PriceTierDto], nullable: true }) priceTiers!: PriceTierDto[] | null;
   @ApiProperty({ type: 'string', example: '0.5', description: 'Số lượng Decimal theo đơn vị bán' }) minimumOrderQuantity!: string;
   @ApiProperty() preorderEnabled!: boolean;
   @ApiProperty({ nullable: true }) preorderLeadDays!: number | null;

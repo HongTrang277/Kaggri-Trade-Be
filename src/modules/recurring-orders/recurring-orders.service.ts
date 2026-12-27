@@ -7,6 +7,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { RecurringOccurrenceStatus, RecurringOrderStatus } from '../../generated/prisma/enums.js';
 import type { DeliveryAddressDto } from '../cart/dto/checkout.dto.js';
 import { CheckoutService } from '../cart/services/checkout.service.js';
+import { unitPriceFor } from '../products/price-tiers.js';
 import type { CreateRecurringOrderDto, RecurringOrderListResponseDto, RecurringOrderResponseDto } from './dto/recurring-order.dto.js';
 import { nextDeliveryDate } from './recurring-schedule.js';
 
@@ -19,7 +20,7 @@ const { AWAITING_BUYER, SKIPPED, EXPIRED } = RecurringOccurrenceStatus;
 
 const DETAIL_INCLUDE = {
   vendor: { select: { displayName: true } },
-  product: { select: { publishedRevision: { select: { unitPriceVnd: true } } } },
+  product: { select: { publishedRevision: { select: { unitPriceVnd: true, priceTiers: true } } } },
   occurrences: {
     orderBy: { deliveryDate: 'desc' },
     take: 10,
@@ -64,7 +65,7 @@ export class RecurringOrdersService {
         productId: product.id,
         productNameSnapshot: revision.name,
         saleUnitSnapshot: revision.saleUnit,
-        referenceUnitPriceVnd: revision.unitPriceVnd,
+        referenceUnitPriceVnd: unitPriceFor(revision, dto.quantity),
         quantity: new Prisma.Decimal(dto.quantity),
         weekdays,
         intervalWeeks: dto.intervalWeeks,
@@ -295,7 +296,7 @@ export class RecurringOrdersService {
       vendorDisplayName: row.vendor.displayName || 'Nhà cung cấp',
       quantity: Number(row.quantity),
       referenceUnitPriceVnd: row.referenceUnitPriceVnd,
-      currentUnitPriceVnd: row.product.publishedRevision?.unitPriceVnd ?? null,
+      currentUnitPriceVnd: row.product.publishedRevision && unitPriceFor(row.product.publishedRevision, row.quantity),
       ...scheduleOf(row),
       nextDeliveryDate: row.nextDeliveryDate ? fromDbDate(row.nextDeliveryDate) : null,
       status: row.status,

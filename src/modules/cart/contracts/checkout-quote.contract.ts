@@ -4,6 +4,7 @@ import { ErrorCode } from '../../../common/errors/error-code.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { CheckoutType, ProductVisibility, SaleUnit } from '../../../generated/prisma/enums.js';
 import { Prisma } from '../../../generated/prisma/client.js';
+import { unitPriceFor } from '../../products/price-tiers.js';
 import { VendorEligibilityService } from '../../vendor-eligibility/vendor-eligibility.service.js';
 import type { DeliveryAddressDto } from '../dto/checkout.dto.js';
 
@@ -156,10 +157,11 @@ export class CheckoutQuoteContractService {
         );
       }
 
-      if (product.publishedRevision.unitPriceVnd !== item.unitPriceVnd) {
+      const currentUnitPriceVnd = unitPriceFor(product.publishedRevision, item.quantity);
+      if (currentUnitPriceVnd !== item.unitPriceVnd) {
         throw new AppException(
           ErrorCode.PRODUCT_PRICE_CHANGED,
-          `Giá của sản phẩm "${item.productNameSnapshot}" đã thay đổi từ ${item.unitPriceVnd} thành ${product.publishedRevision.unitPriceVnd}`,
+          `Giá của sản phẩm "${item.productNameSnapshot}" đã thay đổi từ ${item.unitPriceVnd} thành ${currentUnitPriceVnd}`,
           HttpStatus.CONFLICT,
         );
       }

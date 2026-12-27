@@ -445,6 +445,7 @@ model ProductRevision {
   shelfLifeDays Int?
   saleUnit SaleUnit
   unitPriceVnd Int
+  priceTiers Json?
   minimumOrderQuantity Decimal @db.Decimal(18, 3)
   certificationClaims Json?
   attributes Json?

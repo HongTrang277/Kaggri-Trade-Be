@@ -84,6 +84,24 @@ describe('CheckoutQuoteContractService', () => {
     });
   });
 
+  it('đối chiếu giá theo khung số lượng của dòng báo giá', async () => {
+    const { service, prisma } = makeService();
+    prisma.checkoutQuote.findUnique.mockResolvedValue(sampleQuote);
+    const product = (minQuantity: number) => ({
+      id: 'p-1',
+      visibility: ProductVisibility.ACTIVE,
+      publishedRevisionId: 'rev-1',
+      vendor: { id: 'v-1', userId: 'vu-1' },
+      publishedRevision: { id: 'rev-1', unitPriceVnd: 35000, priceTiers: [{ minQuantity, unitPriceVnd: 30000 }], category: { isActive: true } },
+      inventory: { onHandQuantity: new Prisma.Decimal(10), reservedQuantity: new Prisma.Decimal(0) },
+    });
+
+    prisma.product.findUnique.mockResolvedValue(product(2));
+    await expect(service.validateQuoteForOrderCreation('quote-1', 'buyer-1')).resolves.toMatchObject({ id: 'quote-1' });
+    prisma.product.findUnique.mockResolvedValue(product(3));
+    await expect(service.validateQuoteForOrderCreation('quote-1', 'buyer-1')).rejects.toMatchObject({ code: 'PRODUCT_PRICE_CHANGED' });
+  });
+
   it('báo lỗi nếu giá sản phẩm đã được Admin duyệt tăng/giảm so với lúc tạo báo giá', async () => {
     const { service, prisma } = makeService();
     prisma.checkoutQuote.findUnique.mockResolvedValue(sampleQuote);

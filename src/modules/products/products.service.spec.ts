@@ -66,6 +66,23 @@ describe('ProductsService', () => {
   it.each([0, -1])('rejects invalid product price %s', async price => {
     const { service, tx } = make(); await expect(service.createProduct('u1', { ...dto, unitPriceVnd: price })).rejects.toMatchObject({ code: 'INVALID_PRODUCT_DATA' }); expect(tx.product.create).not.toHaveBeenCalled();
   });
+  it('saves quantity price tiers that rise in quantity and fall in price', async () => {
+    const { service, tx } = make();
+    const priceTiers = [{ minQuantity: 50, unitPriceVnd: 30000 }, { minQuantity: 200, unitPriceVnd: 27000 }];
+    await service.createProduct('u1', { ...dto, priceTiers });
+    expect(tx.productRevision.create.mock.calls[0][0].data.priceTiers).toEqual(priceTiers);
+  });
+  it.each([
+    ['starts at the minimum order', SaleUnit.KG, [{ minQuantity: 5, unitPriceVnd: 30000 }]],
+    ['is not cheaper than the base price', SaleUnit.KG, [{ minQuantity: 50, unitPriceVnd: 32000 }]],
+    ['has quantities out of order', SaleUnit.KG, [{ minQuantity: 200, unitPriceVnd: 30000 }, { minQuantity: 50, unitPriceVnd: 27000 }]],
+    ['gets more expensive', SaleUnit.KG, [{ minQuantity: 50, unitPriceVnd: 27000 }, { minQuantity: 200, unitPriceVnd: 30000 }]],
+    ['splits a whole unit', SaleUnit.BOX, [{ minQuantity: 10.5, unitPriceVnd: 30000 }]],
+  ])('rejects a price tier that %s', async (_reason, saleUnit, priceTiers) => {
+    const { service, tx } = make();
+    await expect(service.createProduct('u1', { ...dto, saleUnit, priceTiers })).rejects.toMatchObject({ code: 'INVALID_PRODUCT_DATA' });
+    expect(tx.product.create).not.toHaveBeenCalled();
+  });
   it('rejects an inactive or unknown category', async () => {
     const { service, prisma } = make(); prisma.category.findFirst.mockResolvedValue(null);
     await expect(service.createProduct('u1', dto)).rejects.toMatchObject({ code: 'CATEGORY_NOT_FOUND' });

@@ -1,5 +1,5 @@
 import { Type, Transform } from 'class-transformer';
-import { IsBoolean, IsDateString, IsEnum, IsInt, IsNotEmpty, IsNumber, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min, Matches } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsEnum, IsInt, IsNotEmpty, IsNumber, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min, Matches, ValidateNested } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { ProductReviewDecision, ProductRevisionStatus, ProductVisibility, SaleUnit } from '../../../generated/prisma/enums.js';
 
@@ -46,6 +46,10 @@ export class CreateProductGradeDto {
 }
 export class UpdateProductGradeDto extends PartialType(CreateProductGradeDto) {}
 
+export class PriceTierDto {
+  @ApiProperty({ example: 100, description: 'Áp dụng khi đặt từ số lượng này trở lên' }) @IsNumber({ maxDecimalPlaces: 3 }) @Min(0.001) minQuantity!: number;
+  @ApiProperty({ example: 30000 }) @IsInt() @Min(1) @Max(2147483647) unitPriceVnd!: number;
+}
 export class ProductContentDto {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(200) name!: string;
   @ApiProperty() @IsUUID() categoryId!: string;
@@ -66,6 +70,7 @@ export class ProductContentDto {
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) @Max(3650) shelfLifeDays?: number;
   @ApiProperty({ enum: SaleUnit }) @IsEnum(SaleUnit) saleUnit!: SaleUnit;
   @ApiProperty({ example: 32000 }) @IsInt() @Min(1) @Max(2147483647) unitPriceVnd!: number;
+  @ApiPropertyOptional({ type: [PriceTierDto], description: 'Các mức giá thấp hơn khi đặt nhiều; số lượng tăng dần, đơn giá giảm dần' }) @IsOptional() @IsArray() @ArrayMaxSize(5) @ValidateNested({ each: true }) @Type(() => PriceTierDto) priceTiers?: PriceTierDto[];
   @ApiProperty({ example: 5 }) @IsNumber({ maxDecimalPlaces: 3 }) @Min(0.001) minimumOrderQuantity!: number;
   @ApiPropertyOptional() @IsOptional() @IsObject() certificationClaims?: Record<string, unknown>;
   @ApiPropertyOptional() @IsOptional() @IsObject() attributes?: Record<string, unknown>;

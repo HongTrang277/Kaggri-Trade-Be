@@ -122,6 +122,19 @@ describe('CheckoutService', () => {
       expect(shippingProvider.calculateShippingFee.mock.invocationCallOrder[0]).toBeLessThan(prisma.$transaction.mock.invocationCallOrder[0]);
     });
 
+    it('áp dụng khung giá theo số lượng đặt', async () => {
+      const { service, prisma } = makeService();
+      const stocked = product(1000);
+      const priceTiers = [{ minQuantity: 50, unitPriceVnd: 25000 }, { minQuantity: 200, unitPriceVnd: 22000 }];
+      prisma.product = { findUnique: vi.fn().mockResolvedValue({ ...stocked, publishedRevision: { ...stocked.publishedRevision, priceTiers } }) };
+      const price = async (quantity: string) =>
+        (await service.createRecurringQuote('b-1', { ...input, quantity: new Prisma.Decimal(quantity) })).items[0]!;
+
+      expect(await price('49.999')).toMatchObject({ unitPriceVnd: 27000 });
+      expect(await price('50')).toMatchObject({ unitPriceVnd: 25000, lineSubtotalVnd: 1250000 });
+      expect(await price('200')).toMatchObject({ unitPriceVnd: 22000, lineSubtotalVnd: 4400000 });
+    });
+
     it('chuyển sang đặt trước hoặc báo thiếu hàng theo tồn kho hiện tại', async () => {
       const { service, prisma } = makeService();
       prisma.product = { findUnique: vi.fn().mockResolvedValueOnce(product(3, true)).mockResolvedValue(product(3)) };

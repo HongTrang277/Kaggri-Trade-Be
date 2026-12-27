@@ -10,6 +10,7 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { detectAllowedFile, sha256, validateDetectedFileContent } from '../../storage/file-validation.js';
 import { FILE_STORAGE, type FileStorageService } from '../../storage/file-storage.service.js';
 import { VendorEligibilityService } from '../vendor-eligibility/vendor-eligibility.service.js';
+import { type PriceTier, priceTiersOf } from './price-tiers.js';
 import type {
   CreateCategoryDto,
   CreateCommodityDto,
@@ -943,6 +944,16 @@ export class ProductsService {
   private validateContent(d: any) {
     if (!d.name?.trim() || !d.description?.trim() || d.unitPriceVnd < 1 || Number(d.minimumOrderQuantity) <= 0) this.fail(ErrorCode.INVALID_PRODUCT_DATA, 'Invalid product content, price or minimum quantity', HttpStatus.UNPROCESSABLE_ENTITY);
     if (indivisible.includes(d.saleUnit) && !Number.isInteger(Number(d.minimumOrderQuantity))) this.fail(ErrorCode.INVALID_PRODUCT_DATA, 'This sale unit requires a whole minimum quantity', HttpStatus.UNPROCESSABLE_ENTITY);
+    this.validatePriceTiers(d);
+  }
+
+  private validatePriceTiers(d: any) {
+    let previous: PriceTier = { minQuantity: Number(d.minimumOrderQuantity), unitPriceVnd: d.unitPriceVnd };
+    for (const tier of priceTiersOf(d)) {
+      if (tier.minQuantity <= previous.minQuantity || tier.unitPriceVnd >= previous.unitPriceVnd) this.fail(ErrorCode.INVALID_PRODUCT_DATA, 'Mỗi khung giá phải có số lượng lớn hơn và đơn giá thấp hơn khung liền trước', HttpStatus.UNPROCESSABLE_ENTITY);
+      if (indivisible.includes(d.saleUnit) && !Number.isInteger(tier.minQuantity)) this.fail(ErrorCode.INVALID_PRODUCT_DATA, 'Đơn vị bán này yêu cầu số lượng của khung giá là số nguyên', HttpStatus.UNPROCESSABLE_ENTITY);
+      previous = tier;
+    }
   }
 
   private copyRevision(r: any, productId: string, revisionNumber: number): any {
@@ -970,6 +981,7 @@ export class ProductsService {
       shelfLifeDays: r.shelfLifeDays,
       saleUnit: r.saleUnit,
       unitPriceVnd: r.unitPriceVnd,
+      priceTiers: r.priceTiers ?? undefined,
       minimumOrderQuantity: r.minimumOrderQuantity,
       certificationClaims: r.certificationClaims,
       attributes: r.attributes,

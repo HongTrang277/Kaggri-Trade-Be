@@ -1,6 +1,7 @@
 import { Injectable, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
+import { unitPriceFor } from '../products/price-tiers.js';
 import { ProductsService } from '../products/products.service.js';
 import { CreditService } from '../debt-core/credit.service.js';
 import { DebtCheckoutService } from '../debt-core/debt-checkout.service.js';
@@ -87,7 +88,7 @@ export class AssistantToolsService {
         const quantity=n('quantity');
         if(quantity!==undefined&&(quantity<=0||quantity>1e8)) throw new BadRequestException('Số lượng không hợp lệ');
         if(quantity!==undefined&&!s('unit')) throw new BadRequestException('Cần đơn vị khi ước tính số lượng.');
-        const rows=catalog.items.map(p=>({id:p.id,name:p.name,vendor:p.vendor.displayName,vendorId:p.vendorId,slug:p.slug,catalogItemCode:p.catalogItemCode,unit:p.saleUnit,unitPriceVnd:p.unitPriceVnd,moq:Number(p.minimumOrderQuantity),available:Number(p.inventory.availableQuantity),grade:p.grade,origin:p.originProvince,image:p.images[0]?.url}))
+        const rows=catalog.items.map(p=>({id:p.id,name:p.name,vendor:p.vendor.displayName,vendorId:p.vendorId,slug:p.slug,catalogItemCode:p.catalogItemCode,unit:p.saleUnit,unitPriceVnd:quantity===undefined?p.unitPriceVnd:unitPriceFor(p,quantity),moq:Number(p.minimumOrderQuantity),available:Number(p.inventory.availableQuantity),grade:p.grade,origin:p.originProvince,image:p.images[0]?.url}))
           .filter(p=>!s('unit')||p.unit===s('unit')?.toUpperCase())
           .map(p=>({...p, ...(quantity!==undefined?{quantity,eligible:quantity>=p.moq&&quantity<=p.available,estimatedGoodsVnd:Math.round(quantity*p.unitPriceVnd)}:{})}));
         const eligible=quantity===undefined?rows:rows.filter(p=>p.eligible);

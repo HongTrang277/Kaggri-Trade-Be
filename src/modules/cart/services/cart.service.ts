@@ -4,6 +4,7 @@ import { ErrorCode } from '../../../common/errors/error-code.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { ProductVisibility, SaleUnit } from '../../../generated/prisma/enums.js';
 import { Prisma } from '../../../generated/prisma/client.js';
+import { unitPriceFor } from '../../products/price-tiers.js';
 import { VendorEligibilityService } from '../../vendor-eligibility/vendor-eligibility.service.js';
 import type { AddToCartDto, BulkDeleteCartItemsDto, BulkUpdateCartItemsDto, UpdateCartItemDto } from '../dto/cart.dto.js';
 import type { CartItemResponseDto, CartResponseDto } from '../dto/cart-response.dto.js';
@@ -68,11 +69,11 @@ export class CartService {
       const slug = p.slug;
       const mainImageUrl = rev?.images?.[0]?.storageKey ? `/api/v1/products/${p.id}/images/${rev.images[0].id}` : null;
       const saleUnit = rev?.saleUnit || SaleUnit.PIECE;
-      const unitPriceVnd = rev?.unitPriceVnd || 0;
       const moqDec = rev?.minimumOrderQuantity ? new Prisma.Decimal(rev.minimumOrderQuantity) : new Prisma.Decimal(1);
       const moq = moqDec.toNumber();
       const itemQtyDec = new Prisma.Decimal(item.quantity);
       const qty = itemQtyDec.toNumber();
+      const unitPriceVnd = rev ? unitPriceFor(rev, itemQtyDec) : 0;
 
       // Tính tiền dòng sản phẩm làm tròn HALF_UP bằng Decimal chính xác
       const lineSubtotal = new Prisma.Decimal(unitPriceVnd)
