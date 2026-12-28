@@ -147,8 +147,8 @@ describe('debt-allocation.util', () => {
 
       const fullCredit = computeReceiptBalanceTerms(10_000_000, 500_000, DebtPaymentMode.FULL_CREDIT, 0, policy);
       expect(fullCredit.upfrontGoodsVnd).toBe(0);
-      expect(fullCredit.requiredUpfrontTotalVnd).toBe(500_000);
-      expect(fullCredit.creditAmountVnd).toBe(10_000_000);
+      expect(fullCredit.requiredUpfrontTotalVnd).toBe(0);
+      expect(fullCredit.creditAmountVnd).toBe(10_500_000);
 
       try {
         computeReceiptBalanceTerms(
