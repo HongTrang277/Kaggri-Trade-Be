@@ -260,8 +260,11 @@ export function computeReceiptBalanceTerms(
   }
 
   const upfrontGoodsVnd = Number((BigInt(goodsAmountVnd) * BigInt(effectiveBps)) / 10000n);
-  const requiredUpfrontTotalVnd = upfrontGoodsVnd + shippingFeeVnd;
-  const creditAmountVnd = goodsAmountVnd - upfrontGoodsVnd;
+  const isFullCredit = mode === DebtPaymentMode.FULL_CREDIT;
+  const requiredUpfrontTotalVnd = isFullCredit ? 0 : upfrontGoodsVnd + shippingFeeVnd;
+  const creditAmountVnd = isFullCredit
+    ? goodsAmountVnd + shippingFeeVnd
+    : goodsAmountVnd - upfrontGoodsVnd;
 
   return {
     paymentMode: mode,

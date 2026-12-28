@@ -53,6 +53,7 @@ describe('DebtRecognitionService', () => {
             paymentMode: overrides.paymentMode ?? DebtPaymentMode.PARTIAL_CREDIT,
             financialStatus: overrides.financialStatus ?? OrderFinancialStatus.FINANCIAL_AUTHORIZED,
             merchandiseSubtotalVnd: overrides.merchandiseSubtotalVnd ?? 10_000_000n,
+            shippingFeeVnd: overrides.shippingFeeVnd ?? 0n,
             requiredUpfrontGoodsVnd: overrides.requiredUpfrontGoodsVnd ?? 2_000_000n,
             paymentTermsSnapshot: null,
             parentOrder: {
@@ -293,6 +294,44 @@ describe('DebtRecognitionService', () => {
     expect(res.idempotent).toBe(true);
     expect(tx.payable.create).not.toHaveBeenCalled();
     expect(tx.debtLedgerEntry.create).not.toHaveBeenCalled();
+  });
+
+  it('includes shippingFeeVnd in AR for FULL_CREDIT orders', async () => {
+    const tx = makeTx({
+      paymentMode: DebtPaymentMode.FULL_CREDIT,
+      merchandiseSubtotalVnd: 260_000n,
+      shippingFeeVnd: 40_000n,
+      requiredUpfrontGoodsVnd: 0n,
+      creditReservations: [
+        {
+          id: 'res-1',
+          policyVersionId: 'pol-1',
+          remainingAmountVnd: 300_000n,
+          status: CreditReservationStatus.COMMITTED,
+        },
+      ],
+    });
+    tx.receivable.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'ar-1', outstandingAmountVnd: 300_000n });
+
+    const acceptedAt = new Date('2026-12-28T08:00:00.000Z');
+    const result = await service.recognizeOnDeliveryAccepted(tx, {
+      vendorOrderId: 'vo-1',
+      acceptanceRef: 'acc-full-credit-ship',
+      acceptedAt,
+      acceptedGoodsAmountVnd: 260_000n,
+    });
+
+    expect(result.idempotent).toBe(false);
+    expect(result.arAmountVnd).toBe(300_000n);
+    expect(result.refundDueVnd).toBe(0n);
+    expect(tx.receivable.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        originalAmountVnd: 300_000n,
+        outstandingAmountVnd: 300_000n,
+      }),
+    });
   });
 
   it('throws SNAPSHOT_CHANGED when acceptedGoods exceeds committed credit', async () => {

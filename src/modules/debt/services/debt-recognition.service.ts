@@ -199,7 +199,15 @@ export class DebtRecognitionService {
         ? vendorOrder.merchandiseSubtotalVnd
         : vendorOrder.requiredUpfrontGoodsVnd;
 
-    const diff = input.acceptedGoodsAmountVnd - verifiedUpfrontGoodsVnd;
+    const deferredShippingFeeVnd =
+      vendorOrder.paymentMode === DebtPaymentMode.FULL_CREDIT
+        ? (vendorOrder.shippingFeeVnd ?? 0n)
+        : 0n;
+
+    const diff =
+      input.acceptedGoodsAmountVnd +
+      deferredShippingFeeVnd -
+      verifiedUpfrontGoodsVnd;
     const arAmountVnd = diff > 0n ? diff : 0n;
     const refundDueVnd = diff < 0n ? -diff : 0n;
 
