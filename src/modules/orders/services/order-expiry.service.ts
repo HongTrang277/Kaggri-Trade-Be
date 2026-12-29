@@ -28,7 +28,7 @@ export class OrderExpiryService {
   ) {}
 
   /**
-   * Quét và xử lý các đơn hàng quá hạn thanh toán (mặc định 24 giờ).
+   * Quét và xử lý các đơn hàng quá hạn thanh toán (mặc định 1 ngày).
    * Giải phóng toàn bộ kho đã giữ và chuyển trạng thái sang PAYMENT_EXPIRED.
    */
   async processExpiredPaymentOrders(): Promise<number> {
@@ -111,7 +111,7 @@ export class OrderExpiryService {
           actorType: OrderActorType.SYSTEM,
           previousStatus: locked.status,
           newStatus: ParentOrderStatus.PAYMENT_EXPIRED,
-          reason: 'Quá thời hạn thanh toán (24 giờ)',
+          reason: 'Quá thời hạn thanh toán (1 ngày)',
         },
       });
 
@@ -135,7 +135,7 @@ export class OrderExpiryService {
   }
 
   /**
-   * Quét và xử lý các đơn hàng PREORDER quá thời hạn Vendor xác nhận nguồn cung (mặc định 24 giờ).
+   * Quét và xử lý các đơn hàng PREORDER quá thời hạn Vendor xác nhận nguồn cung (mặc định 2 ngày).
    */
   async processExpiredPreorders(): Promise<number> {
     const now = new Date();
@@ -225,6 +225,37 @@ export class OrderExpiryService {
         type: `PREORDER_PAYMENT_WARNING_${warning}`,
         orderId: order.id,
         dedupeKey: `payment-warning-${warning}:${order.id}`,
+      });
+      if (created) count++;
+    }
+    return count;
+  }
+
+  async processConfirmationWarnings(): Promise<number> {
+    const now = Date.now();
+    const orders = await this.prisma.parentOrder.findMany({
+      where: {
+        status: ParentOrderStatus.AWAITING_VENDOR_CONFIRMATION,
+        confirmationExpiresAt: { gt: new Date(now) },
+      },
+      select: { id: true, orderNumber: true, buyerId: true, confirmationExpiresAt: true },
+    });
+
+    let count = 0;
+    for (const order of orders) {
+      if (!order.confirmationExpiresAt) continue;
+      const remainingHours =
+        (order.confirmationExpiresAt.getTime() - now) / 3_600_000;
+      if (remainingHours > 1) continue;
+
+      if (!this.notifications) continue;
+      const created = await this.notifications.createIfMissing(this.prisma, {
+        userId: order.buyerId,
+        title: 'Đơn đặt trước sắp hết hạn xác nhận',
+        message: `Đơn hàng ${order.orderNumber} còn khoảng 1 giờ để các Nhà cung cấp xác nhận nguồn cung.`,
+        type: 'PREORDER_CONFIRMATION_WARNING_1H',
+        orderId: order.id,
+        dedupeKey: `confirmation-warning-1h:${order.id}`,
       });
       if (created) count++;
     }

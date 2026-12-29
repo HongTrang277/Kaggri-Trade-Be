@@ -1,4 +1,5 @@
 import { HttpStatus, Injectable, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { AppException } from '../../../common/errors/app.exception.js';
 import { ErrorCode } from '../../../common/errors/error-code.js';
 import { PrismaService } from '../../../database/prisma.service.js';
@@ -28,13 +29,19 @@ const deliveryDetails = {
 
 @Injectable()
 export class VendorOrdersService {
+  private readonly paymentTtlMinutes: number;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly reservationService: InventoryReservationService,
     @Optional() private readonly notifications?: NotificationsService,
     @Optional() private readonly creditReservation?: CreditReservationService,
     @Optional() private readonly paymentHooks?: OrderPaymentLifecycleHooks,
-  ) {}
+    @Optional() config?: ConfigService,
+  ) {
+    const payTtl = config?.get<string | number>('ORDER_PAYMENT_TTL_MINUTES');
+    this.paymentTtlMinutes = payTtl ? Number(payTtl) : 1440;
+  }
 
   /**
    * Liệt kê danh sách đơn hàng con thuộc về Vendor đang đăng nhập.
@@ -107,7 +114,7 @@ export class VendorOrdersService {
 
   /**
    * Vendor xác nhận nguồn cung cho đơn PREORDER.
-   * Nếu tất cả Vendor trong ParentOrder đều xác nhận -> chuyển ParentOrder sang READY_FOR_PAYMENT (mở hạn 15 phút trả tiền).
+   * Nếu tất cả Vendor trong ParentOrder đều xác nhận -> chuyển ParentOrder sang READY_FOR_PAYMENT (mở hạn 1 ngày trả tiền).
    */
   async confirmPreorder(
     vendorUserId: string,
@@ -143,7 +150,7 @@ export class VendorOrdersService {
       if (vo.parentOrder.confirmationExpiresAt && now > vo.parentOrder.confirmationExpiresAt) {
         throw new AppException(
           ErrorCode.VENDOR_CONFIRMATION_EXPIRED,
-          'Đã quá thời hạn 24 giờ để xác nhận nguồn cung',
+          'Đã quá thời hạn 2 ngày để xác nhận nguồn cung',
           HttpStatus.GONE,
         );
       }
@@ -186,7 +193,7 @@ export class VendorOrdersService {
       );
 
       if (allConfirmed) {
-        const paymentExpiresAt = new Date(now.getTime() + 15 * 60 * 1000);
+        const paymentExpiresAt = new Date(now.getTime() + this.paymentTtlMinutes * 60 * 1000);
         const parentPaymentMode = vo.parentOrder.paymentMode ?? DebtPaymentMode.FULL_PAYMENT;
         const upfrontTotal = Number(vo.parentOrder.requiredUpfrontTotalVnd ?? vo.parentOrder.totalVnd);
         const noUpfrontDue =
@@ -253,7 +260,7 @@ export class VendorOrdersService {
             },
           });
         } else {
-          // Mở hạn chót thanh toán 15 phút cho Buyer
+          // Mở hạn chót thanh toán 1 ngày cho Buyer
           await tx.parentOrder.update({
             where: { id: vo.parentOrderId },
             data: {
@@ -269,7 +276,7 @@ export class VendorOrdersService {
               actorType: OrderActorType.SYSTEM,
               previousStatus: ParentOrderStatus.AWAITING_VENDOR_CONFIRMATION,
               newStatus: ParentOrderStatus.READY_FOR_PAYMENT,
-              reason: 'Tất cả nhà cung cấp đã xác nhận nguồn cung. Bắt đầu hạn chót thanh toán 15 phút.',
+              reason: 'Tất cả nhà cung cấp đã xác nhận nguồn cung. Bắt đầu hạn chót thanh toán 1 ngày.',
             },
           });
         }
@@ -277,7 +284,7 @@ export class VendorOrdersService {
         await this.notifications?.createIfMissing(tx, {
           userId: vo.parentOrder.buyerId,
           title: 'Nhà cung cấp đã xác nhận đơn đặt trước',
-          message: `Đơn hàng ${vo.parentOrder.orderNumber} đã được tất cả nhà cung cấp xác nhận. Vui lòng thanh toán trong vòng 24 giờ.`,
+          message: `Đơn hàng ${vo.parentOrder.orderNumber} đã được tất cả nhà cung cấp xác nhận. Vui lòng thanh toán trong vòng 1 ngày.`,
           type: 'PREORDER_VENDOR_CONFIRMED',
           orderId: vo.parentOrderId,
           dedupeKey: `preorder-confirmed:${vo.parentOrderId}`,
