@@ -1231,14 +1231,14 @@ If any Vendor does not respond within the deadline:
 
 Default confirmation window:
 
-24 hours, configurable.
+48 hours, configurable.
 
 ### Preorder payment
 
 When all Vendors confirm:
 
 - Mark the ParentOrder READY_FOR_PAYMENT.
-- Begin a configurable Buyer payment window, default 15 minutes.
+- Begin a configurable Buyer payment window, default 24 hours.
 - Allow Module 6 to initiate payment.
 
 Do not begin the payment deadline while the order is still awaiting Vendor confirmation.

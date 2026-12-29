@@ -55,18 +55,18 @@ Nhánh `feature/order-management` được tạo từ `feature/cart-checkout`, h
 
 ### 1.5. Quy tắc Xác nhận Đặt trước (All-or-Nothing Preorder Confirmation)
 - Đối với đơn hàng **PREORDER**, trạng thái ban đầu là `AWAITING_VENDOR_CONFIRMATION` và chưa giữ tồn kho:
-  - Tất cả các Vendor liên quan có cửa sổ thời gian 24 giờ (`confirmationExpiresAt`) để xác nhận khả năng cung ứng (`confirmPreorder`) kèm thời gian dự kiến giao hàng (`estimatedReadyAt`).
+  - Tất cả các Vendor liên quan có cửa sổ thời gian 2 ngày (`confirmationExpiresAt`) để xác nhận khả năng cung ứng (`confirmPreorder`) kèm thời gian dự kiến giao hàng (`estimatedReadyAt`).
   - **Quy tắc Tất-cả-hoặc-Không (All-or-Nothing)**:
-    - Nếu **TẤT CẢ** Vendor trong đơn đều xác nhận: `ParentOrder` tự động chuyển sang `READY_FOR_PAYMENT`, kích hoạt thời hạn thanh toán 15 phút (`paymentExpiresAt`).
+    - Nếu **TẤT CẢ** Vendor trong đơn đều xác nhận: `ParentOrder` tự động chuyển sang `READY_FOR_PAYMENT`, kích hoạt thời hạn thanh toán 1 ngày (`paymentExpiresAt`).
     - Nếu **BẤT KỲ VENDOR NÀO** từ chối (`rejectPreorder` kèm lý do): Toàn bộ `ParentOrder` chuyển sang `CANCELLED`, và toàn bộ các đơn con khác của các Vendor còn lại bị hủy ngay lập tức (`CANCELLED`).
-    - Nếu hết 24 giờ mà chưa đủ xác nhận: Hệ thống tự động chuyển `ParentOrder` sang `CONFIRMATION_EXPIRED`.
+    - Nếu hết 2 ngày mà chưa đủ xác nhận: Hệ thống tự động chuyển `ParentOrder` sang `CONFIRMATION_EXPIRED`.
 
 ---
 
 ### 1.6. Xử lý Hết hạn Đơn hàng (Order Expiry Service)
 - Định kỳ quét tự động và thu hồi tài nguyên:
-  - Đơn quá hạn thanh toán 15 phút: Chuyển sang `PAYMENT_EXPIRED`, hủy các đơn con và giải phóng toàn bộ số tồn kho đã giữ.
-  - Đơn đặt trước quá hạn 24 giờ chưa đủ xác nhận: Chuyển sang `CONFIRMATION_EXPIRED`, hủy các đơn con.
+  - Đơn quá hạn thanh toán 1 ngày: Chuyển sang `PAYMENT_EXPIRED`, hủy các đơn con và giải phóng toàn bộ số tồn kho đã giữ.
+  - Đơn đặt trước quá hạn 2 ngày chưa đủ xác nhận: Chuyển sang `CONFIRMATION_EXPIRED`, hủy các đơn con.
 
 ---
 

@@ -34,6 +34,7 @@ import type {
 import { InventoryReservationService } from './inventory-reservation.service.js';
 import { lockParentOrder } from './order-lock.js';
 import { OrderNumberGenerator } from './order-number.generator.js';
+import { NotificationsService } from '../../notifications/notifications.service.js';
 
 @Injectable()
 export class OrdersService {
@@ -46,14 +47,15 @@ export class OrdersService {
     private readonly reservationService: InventoryReservationService,
     private readonly orderNumberGen: OrderNumberGenerator,
     config: ConfigService,
+    @Optional() private readonly notifications?: NotificationsService,
     @Optional() private readonly paymentHooks?: OrderPaymentLifecycleHooks,
     @Optional() private readonly debtCheckout?: DebtCheckoutService,
     @Optional() private readonly creditReservation?: CreditReservationService,
   ) {
     const payTtl = config.get<string | number>('ORDER_PAYMENT_TTL_MINUTES');
-    this.paymentTtlMinutes = payTtl ? Number(payTtl) : 15;
+    this.paymentTtlMinutes = payTtl ? Number(payTtl) : 1440;
     const confTtl = config.get<string | number>('ORDER_CONFIRMATION_TTL_HOURS');
-    this.confirmationTtlHours = confTtl ? Number(confTtl) : 24;
+    this.confirmationTtlHours = confTtl ? Number(confTtl) : 48;
   }
 
   /**
@@ -234,9 +236,11 @@ export class OrdersService {
           : VendorOrderStatus.PENDING_PAYMENT;
 
       const createdVendorOrdersForCredit: ReserveForOrderParams['vendorOrders'] = [];
+      const preorderVendorIds = new Set<string>();
 
       for (let idx = 0; idx < quote.vendorGroups.length; idx++) {
         const vg = quote.vendorGroups[idx]!;
+        if (!isStock) preorderVendorIds.add(vg.vendorId);
         const voNumber = this.orderNumberGen.generateVendorOrderNumber(orderNumber, idx);
         const vgTerms = preparedTerms?.vendorOrderTerms.find((t) => t.vendorGroupId === vg.id);
 
@@ -351,6 +355,23 @@ export class OrdersService {
           reason: 'Khởi tạo đơn hàng từ báo giá thanh toán',
         },
       });
+
+      if (!isStock) {
+        const vendorProfiles = await tx.vendorProfile.findMany({
+          where: { id: { in: [...preorderVendorIds] } },
+          select: { id: true, userId: true },
+        });
+        for (const vendor of vendorProfiles) {
+          await this.notifications?.createIfMissing(tx, {
+            userId: vendor.userId,
+            title: 'Đơn đặt trước mới cần xác nhận',
+            message: `Đơn hàng ${parentOrder.orderNumber} đang chờ nguồn cung trong tối đa 48 giờ.`,
+            type: 'PREORDER_CONFIRMATION_REQUEST',
+            orderId: parentOrder.id,
+            dedupeKey: `preorder-request:${parentOrder.id}:${vendor.id}`,
+          });
+        }
+      }
 
       return parentOrder.id;
     });

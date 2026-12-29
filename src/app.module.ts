@@ -28,6 +28,7 @@ import { DebtModule } from './modules/debt/debt.module.js';
 import { DevDebtModule } from './modules/debt/dev-debt.module.js';
 import { DemandForecastModule } from './modules/demand-forecast/demand-forecast.module.js';
 import { AssistantModule } from './modules/assistant/assistant.module.js';
+import { NotificationsModule } from './modules/notifications/notifications.module.js';
 
 @Module({
   imports: [
@@ -49,6 +50,7 @@ import { AssistantModule } from './modules/assistant/assistant.module.js';
     DebtModule,
     DemandForecastModule,
     AssistantModule,
+    NotificationsModule,
     // Simulation routes are not registered at all unless explicitly allowed.
     ConditionalModule.registerWhen(MockPaymentsDevModule, (env) => isMockPaymentEnabled(env)),
     ConditionalModule.registerWhen(DevDebtModule, (env) => isMockPaymentEnabled(env)),

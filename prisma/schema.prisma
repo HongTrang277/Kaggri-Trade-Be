@@ -227,6 +227,7 @@ enum ProductReviewDecision {
 }
 
 model User {
+  notifications        InAppNotification[]
   assistantConversations AssistantConversation[]
   assistantUsage AssistantUsageLog[]
   id              String           @id @default(uuid()) @db.Uuid
@@ -999,6 +1000,23 @@ enum OrderActorType {
   VENDOR
   ADMIN
   SYSTEM
+}
+
+model InAppNotification {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  title     String   @db.VarChar(150)
+  message   String   @db.VarChar(1000)
+  type      String   @db.VarChar(50)
+  orderId   String?  @db.Uuid
+  dedupeKey String?  @unique @db.VarChar(160)
+  readAt    DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@index([orderId, createdAt])
+  @@map("in_app_notifications")
 }
 
 model ParentOrder {

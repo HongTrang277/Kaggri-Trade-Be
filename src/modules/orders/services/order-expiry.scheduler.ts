@@ -34,6 +34,8 @@ export class OrderExpiryScheduler implements OnApplicationBootstrap, OnApplicati
     try {
       await this.expiry.processExpiredPaymentOrders();
       await this.expiry.processExpiredPreorders();
+      await this.expiry.processConfirmationWarnings();
+      await this.expiry.processPaymentWarnings();
     } catch (error) {
       this.logger.error(`Lỗi quét đơn hết hạn: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
