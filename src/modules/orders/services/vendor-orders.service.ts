@@ -19,6 +19,7 @@ import { CreditReservationService } from '../../debt-core/credit-reservation.ser
 import { OrderPaymentLifecycleHooks } from '../contracts/order-payment-lifecycle.js';
 import { InventoryReservationService } from './inventory-reservation.service.js';
 import { lockParentOrder } from './order-lock.js';
+import { NotificationsService } from '../../notifications/notifications.service.js';
 
 const deliveryDetails = {
   parentOrder: { select: { paymentStatus: true, deliveryAddressSnapshot: true } },
@@ -30,6 +31,7 @@ export class VendorOrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly reservationService: InventoryReservationService,
+    @Optional() private readonly notifications?: NotificationsService,
     @Optional() private readonly creditReservation?: CreditReservationService,
     @Optional() private readonly paymentHooks?: OrderPaymentLifecycleHooks,
   ) {}
@@ -271,6 +273,15 @@ export class VendorOrdersService {
             },
           });
         }
+
+        await this.notifications?.createIfMissing(tx, {
+          userId: vo.parentOrder.buyerId,
+          title: 'Nhà cung cấp đã xác nhận đơn đặt trước',
+          message: `Đơn hàng ${vo.parentOrder.orderNumber} đã được tất cả nhà cung cấp xác nhận. Vui lòng thanh toán trong vòng 24 giờ.`,
+          type: 'PREORDER_VENDOR_CONFIRMED',
+          orderId: vo.parentOrderId,
+          dedupeKey: `preorder-confirmed:${vo.parentOrderId}`,
+        });
       }
 
       return this.mapVendorOrder(updatedVo);
@@ -341,6 +352,15 @@ export class VendorOrdersService {
           newStatus: VendorOrderStatus.CANCELLED,
           reason: `Nhà cung cấp từ chối cung ứng: ${dto.reason}`,
         },
+      });
+
+      await this.notifications?.createIfMissing(tx, {
+        userId: vo.parentOrder.buyerId,
+        title: 'Đơn đặt trước bị từ chối',
+        message: `Đơn hàng ${vo.parentOrder.orderNumber} đã bị từ chối bởi nhà cung cấp. Lý do: ${dto.reason}`,
+        type: 'PREORDER_VENDOR_REJECTED',
+        orderId: vo.parentOrderId,
+        dedupeKey: `preorder-rejected:${vo.parentOrderId}`,
       });
 
       const updatedVo = await tx.vendorOrder.findUniqueOrThrow({

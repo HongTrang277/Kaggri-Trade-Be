@@ -129,12 +129,20 @@ export class RecurringOrdersService {
     const schedule = occurrence.recurringOrder;
     const address = schedule.deliveryAddressSnapshot as unknown as DeliveryAddressDto;
     const note = `Đơn định kỳ, giao ngày ${deliveryDate.split('-').reverse().join('/')}`;
-    return this.checkout.createRecurringQuote(buyerId, {
-      occurrenceId,
-      productId: schedule.productId,
-      quantity: schedule.quantity,
-      deliveryAddress: { ...address, deliveryNote: [note, address.deliveryNote].filter(Boolean).join('. ') },
-    });
+    try {
+      const quote = await this.checkout.createRecurringQuote(buyerId, {
+        occurrenceId,
+        productId: schedule.productId,
+        quantity: schedule.quantity,
+        deliveryAddress: { ...address, deliveryNote: [note, address.deliveryNote].filter(Boolean).join('. ') },
+      });
+      return quote;
+    } catch (error) {
+      if (error instanceof AppException) {
+        throw error;
+      }
+      throw this.conflict('Không thể kiểm tra giá hoặc tồn kho cho kỳ giao này. Vui lòng thử lại.');
+    }
   }
 
   // --------------------------------------------------------------- Vendor

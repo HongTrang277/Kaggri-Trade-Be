@@ -15,9 +15,10 @@ import { OrderExpiryService } from './services/order-expiry.service.js';
 import { OrderNumberGenerator } from './services/order-number.generator.js';
 import { OrdersService } from './services/orders.service.js';
 import { VendorOrdersService } from './services/vendor-orders.service.js';
+import { NotificationsModule } from '../notifications/notifications.module.js';
 
 @Module({
-  imports: [PrismaModule, ConfigModule, CartModule, DebtCoreModule],
+  imports: [PrismaModule, ConfigModule, CartModule, DebtCoreModule, NotificationsModule],
   controllers: [OverviewController, BuyerOrdersController, VendorOrdersController, AdminOrdersController],
   providers: [
     OrdersService,
